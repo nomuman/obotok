@@ -59,3 +59,6 @@ assert len(record["pages"])==1 and not record["pages"][0]["pending"]
 assert len(list(p.parent.parent.glob("*/record.json")))==1
 print("Recovered record persisted across relaunch without duplication")
 PY
+if [[ "${OBOTOK_CHECK_REMINDER:-0}" == 1 ]]; then
+    ruby iOS/Tests/reminders.rb "$phone" "$bundle" "$record"
+fi

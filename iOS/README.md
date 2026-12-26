@@ -92,4 +92,8 @@ xcodebuild -project iOS/Obotok.xcodeproj -scheme Obotok -configuration Debug \
 bash iOS/Tests/simulator.sh iOS/Build/Build/Products/Debug-iphonesimulator/Obotok.app iOS/Build/screens
 ```
 
-最後のコマンドは使い捨てのシミュレータを作ります。既存の端末は消しません。[検証手順と設計根拠](../docs/ios-acceptance.md) ／ [GitHub Actions](../.github/workflows/ios.yml) ／ [LINE Seed JP のライセンス](Resources/LINE-Seed-JP-OFL.txt)
+最後のコマンドは使い捨てのシミュレータを作ります。既存の端末は消しません。
+
+通知を押して元の記録に戻れることも確かめる場合は、最後のコマンドに `OBOTOK_CHECK_REMINDER=1` を付けます。既定のBundle IDとRubyの `xcodeproj` が必要です。検査専用の一時プロジェクトで通知を許可し、ローカル通知の表示と、タップ後の記録の呼び名・写真を検査します。TestFlightでの利用にはこれらの開発ツールは不要です。
+
+[検証手順と設計根拠](../docs/ios-acceptance.md) ／ [GitHub Actions](https://github.com/nomuman/obotok/actions/workflows/ios.yml) ／ [LINE Seed JP のライセンス](Resources/LINE-Seed-JP-OFL.txt)
