@@ -1,4 +1,5 @@
 import PhotosUI
+import VisionKit
 import SwiftUI
 import UserNotifications
 
@@ -84,7 +85,9 @@ struct CameraHome: View {
     @Environment(\.scenePhase) private var scene
     @State private var screen: Destination?
     @State private var pendingScreen: Destination?
+    @State private var deferredEntry: URL?
     @State private var picker = false
+    @State private var scanning = false
     @State private var imports = [PhotosPickerItem]()
     @State private var adding: UUID?
     @State private var shotTarget: UUID?
@@ -101,7 +104,7 @@ struct CameraHome: View {
 
     var body: some View {
         ZStack {
-            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && error == nil,
+            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && !scanning && error == nil,
                          willCapture: {
                              shooting = true
                              shotID = UUID()
@@ -147,10 +150,15 @@ struct CameraHome: View {
             if phase == .background { adding = nil }
         }
         .onOpenURL(perform: route)
+        .onChange(of: shooting || familyPickerOpen || picker || scanning || importing) { _, busy in
+            guard !busy, let url = deferredEntry else { return }
+            deferredEntry = nil
+            route(url)
+        }
         .onChange(of: store.records) { _, _ in updateWidget() }
         .onReceive(NotificationCenter.default.publisher(for: .obotokRoute)) { _ in consumeIntent() }
         .onChange(of: family.presentFamily, initial: true) { _, value in
-            if value { family.presentFamily = false; show(.family) }
+            if value { family.presentFamily = false; ObotokEntry.request("family") }
         }
         .sheet(item: $screen, onDismiss: {
             if let pendingScreen { screen = pendingScreen; self.pendingScreen = nil }
@@ -168,6 +176,19 @@ struct CameraHome: View {
             .foregroundStyle(.primary)
             .font(.seed(.body))
             .tint(Color("Ink"))
+            .privacyCover()
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            PaperScanner(store: store, destination: adding) { id in
+                scanning = false
+                if let id {
+                    adding = nil
+                    recentPageID = store.record(id)?.pages.last?.id
+                    last = id
+                    toast = UUID()
+                }
+            }
+            .interactiveDismissDisabled()
             .privacyCover()
         }
         .photosPicker(isPresented: $picker, selection: $imports, maxSelectionCount: 10,
@@ -211,6 +232,10 @@ struct CameraHome: View {
                 Image(systemName: "person.2").frame(width: 46, height: 48)
             }.accessibilityLabel("家族")
             Menu {
+                if VNDocumentCameraViewController.isSupported {
+                    Button("書類をスキャン", systemImage: "doc.viewfinder") { scanning = true }
+                        .disabled(importing)
+                }
                 Button("写真を取り込む", systemImage: "photo.on.rectangle") { picker = true }
                     .disabled(importing)
                 Button("期限を見る", systemImage: "calendar") { show(.due) }
@@ -256,7 +281,12 @@ struct CameraHome: View {
     }
 
     private func route(_ url: URL) {
-        guard !shooting && !familyPickerOpen, url.scheme == "obotok" else { return }
+        guard url.scheme == "obotok" else { return }
+        // The most recent entry request wins after the current action finishes.
+        if shooting || familyPickerOpen || picker || scanning || importing {
+            deferredEntry = url
+            return
+        }
         switch url.host {
         case "capture": adding = nil; pendingScreen = nil; picker = false; screen = nil
         case "search": show(.search)

@@ -26,11 +26,11 @@
 			path = "App/ObotokApp.swift";
 			sourceTree = SOURCE_ROOT;
 		};
-		5810332638AE64BB4D96445B = {
+		C8E29044FFBC93D89F792D50 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
-			name = BackupPages.swift;
-			path = "Backup/BackupPages.swift";
+			name = PaperScanner.swift;
+			path = "App/PaperScanner.swift";
 			sourceTree = SOURCE_ROOT;
 		};
 		42D13A57374EB8129D7DED72 = {
@@ -66,6 +66,13 @@
 			lastKnownFileType = sourcecode.swift;
 			name = ArchiveDisk.swift;
 			path = "Core/Logic/ArchiveDisk.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		DE840FA0BE187EC71E5D9988 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = BackupPages.swift;
+			path = "Core/Logic/BackupPages.swift";
 			sourceTree = SOURCE_ROOT;
 		};
 		806D4E3A91B7FC93979CF92F = {
@@ -292,6 +299,7 @@
 				00F6EFBEA757C30C9149BB9F,
 				D3ACC9EBC5E65AE60D5A6341,
 				8A354A01B89657A85B1714F5,
+				C8E29044FFBC93D89F792D50,
 			);
 			sourceTree = "<group>";
 		};
@@ -299,7 +307,6 @@
 			isa = PBXGroup;
 			name = Backup;
 			children = (
-				5810332638AE64BB4D96445B,
 				42D13A57374EB8129D7DED72,
 				7BE8C19910D501915F8F454C,
 			);
@@ -319,6 +326,7 @@
 			children = (
 				B6062DC55B523259F2A559F2,
 				A6198192C2C19EDEA001411D,
+				DE840FA0BE187EC71E5D9988,
 				806D4E3A91B7FC93979CF92F,
 				1FE13D099D4D9B27C47947BE,
 			);
@@ -439,9 +447,9 @@
 			isa = PBXBuildFile;
 			fileRef = 8A354A01B89657A85B1714F5;
 		};
-		A11960F6E93EB631B3302126 = {
+		9C1A443C9E5536B544B22AB3 = {
 			isa = PBXBuildFile;
-			fileRef = 5810332638AE64BB4D96445B;
+			fileRef = C8E29044FFBC93D89F792D50;
 		};
 		95C6051E7F9098AABC5A62FC = {
 			isa = PBXBuildFile;
@@ -462,6 +470,10 @@
 		1488573EE707031994DA35E7 = {
 			isa = PBXBuildFile;
 			fileRef = A6198192C2C19EDEA001411D;
+		};
+		DA7D1867E8B0C2DB368AB217 = {
+			isa = PBXBuildFile;
+			fileRef = DE840FA0BE187EC71E5D9988;
 		};
 		DCF8628EF6C3F79F408DC72C = {
 			isa = PBXBuildFile;
@@ -518,12 +530,13 @@
 				3F2D2D1D6EDAB17A969CCDEA,
 				4588D3A2D9A152C5BAE6CD66,
 				01DAE599021E938BEF77E384,
-				A11960F6E93EB631B3302126,
+				9C1A443C9E5536B544B22AB3,
 				95C6051E7F9098AABC5A62FC,
 				AF6773F5035E132237EDA7C7,
 				F29EFBAFDACB30F1D6DF886F,
 				8494D9A61DCE3CC0214FBF5E,
 				1488573EE707031994DA35E7,
+				DA7D1867E8B0C2DB368AB217,
 				DCF8628EF6C3F79F408DC72C,
 				66759883923050A4CB1478A2,
 				BEEDF47472DF2AF721F8EDD5,

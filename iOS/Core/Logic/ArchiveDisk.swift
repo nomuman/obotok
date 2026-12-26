@@ -89,8 +89,8 @@ actor ArchiveDisk {
 
     private func snapshot() -> ArchiveSnapshot {
         var list = Array(records.values)
-        for i in list.indices where !options.rules.isEmpty {
-            if let task = tasks[list[i].id] { list[i].rule = options.rules[task.rawValue] }
+        for i in list.indices {
+            list[i].rule = tasks[list[i].id].flatMap { options.rules[$0.rawValue] }
         }
         list.sort { lhs, rhs in
             if lhs.createdAt == rhs.createdAt { return lhs.id.uuidString > rhs.id.uuidString }
@@ -243,7 +243,7 @@ actor ArchiveDisk {
             }
         }
         if let since = options.autoSince, record.createdAt >= since, record.reminder == nil {
-            if !options.rules.isEmpty { record.rule = record.preparation.flatMap { options.rules[$0.rawValue] } }
+            record.rule = record.preparation.flatMap { options.rules[$0.rawValue] }
             if let alarm = record.automaticDate(now: now, calendar: ArchiveText.calendar) {
                 record.automatic = true
                 record.reminder = alarm

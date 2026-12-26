@@ -190,6 +190,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if store.settingsRecovered {
+                    Section {
+                        Text("設定を読み込めなかったため、自動通知と覚えた準備時間をリセットしました。写真は残っています。")
+                    }
+                }
                 Section {
                     Toggle("期限の前に知らせる", isOn: Binding(
                         get: { store.autoReminders },

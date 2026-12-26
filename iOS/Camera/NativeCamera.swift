@@ -348,7 +348,9 @@ struct NativeCamera: View {
                 busy = false
                 endSaveWindow()
                 didFinish()
-                note = "撮影できませんでした"
+                note = "撮れませんでした。もう一度撮ってください"
+                UIAccessibility.post(notification: .announcement, argument: note)
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
                 revision += 1
                 return
             }
@@ -390,6 +392,7 @@ struct NativeCamera: View {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 revision += 1
             } catch {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
                 unsaved = data
                 retry = true
             }

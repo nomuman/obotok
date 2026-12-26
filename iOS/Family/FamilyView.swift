@@ -58,7 +58,7 @@ struct FamilyView: View {
     @State private var loading = false
     @State private var failure: String?
     @State private var operationFailure: String?
-    @State private var notice: String?
+    @State private var postedTo: CKRecordZone.ID?
     @State private var export: UIImage?
     @State private var prepared: PreparedPhoto?
     @State private var previewFailed = false
@@ -102,7 +102,6 @@ struct FamilyView: View {
                     }
                 }
                 if let operationFailure { Text(operationFailure).foregroundStyle(.red) }
-                if let notice { Text(notice).accessibilityAddTraits(.isStaticText) }
             }
             .font(.seed(.body))
             .disabled(busy)
@@ -120,6 +119,9 @@ struct FamilyView: View {
         .interactiveDismissDisabled(busy)
         .task(id: store.version) { await reload() }
         .task(id: retryID) { await preparePreview() }
+        .onChange(of: operationFailure) { _, message in
+            if let message { UIAccessibility.post(notification: .announcement, argument: message) }
+        }
         .onChange(of: phase) { _, active in
             if active == .active && managing == nil && !busy && !loading {
                 Task { await reload() }
@@ -130,6 +132,7 @@ struct FamilyView: View {
             managing = nil
             selected = nil
             retired = nil
+            postedTo = nil
             export = nil
             store.resetAccount()
         }
@@ -148,7 +151,7 @@ struct FamilyView: View {
             Button("送る") { send(to: group) }
             Button("キャンセル", role: .cancel) {}
         } message: { group in
-            Text("\(group.name)（\(group.status)）の全員が閲覧・保存できます。写真のコピーをiCloudに送ります。")
+            Text("\(group.name)（\(group.status)）のアルバムに写真のコピーを追加します。参加者が閲覧・保存できます。招待中の人は参加後に見られます。")
         }
         .alert("共有を終えた写真を削除しますか？", isPresented: hasRetired, presenting: retired) { group in
             Button("削除", role: .destructive) {
@@ -227,7 +230,11 @@ struct FamilyView: View {
                     } label: { householdLabel(group) }
                 } else if group.share != nil {
                     Button { selected = group } label: { householdLabel(group) }
-                        .disabled(!group.canSend || prepared?.id != outgoing)
+                        .disabled(!group.canSend || prepared?.id != outgoing || postedTo == group.id)
+                    if postedTo == group.id {
+                        Label("アルバムに追加しました", systemImage: "checkmark")
+                            .font(.seed(.subheadline))
+                    }
                 }
                 if group.share != nil {
                     Button(group.owned ? "招待・メンバー管理" : "共有の設定") {
@@ -271,7 +278,6 @@ struct FamilyView: View {
         guard !busy else { return }
         busy = true
         operationFailure = nil
-        notice = nil
         Task { @MainActor in
             defer { busy = false }
             do { try await action() } catch { operationFailure = FamilyIssue.explain(error) }
@@ -282,7 +288,8 @@ struct FamilyView: View {
         guard let prepared, prepared.id == outgoing else { return }
         perform {
             try await store.send(prepared.image, id: prepared.id, to: group)
-            notice = "\(group.name)に送りました。"
+            postedTo = group.id
+            UIAccessibility.post(notification: .announcement, argument: "\(group.name)のアルバムに追加しました。")
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
     }

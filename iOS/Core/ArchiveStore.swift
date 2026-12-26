@@ -8,6 +8,7 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var records: [CaptureRecord] = []
     @Published private(set) var autoReminders = false
     @Published private(set) var ready = false
+    @Published private(set) var settingsRecovered = false
     @Published private(set) var scheduled: Set<UUID> = []
     @Published private(set) var schedulingIssue: String?
     @Published var errorMessage: String?
@@ -102,6 +103,7 @@ final class ArchiveStore: ObservableObject {
         records = state.records
         searchIndex = state.index
         autoReminders = state.options.autoSince != nil
+        settingsRecovered = state.settingsRecovered
         ready = true
         alarms.reconcile(records, unavailable: state.unavailable, force: refresh) { [weak self] ids, issue in
             self?.scheduled = ids
