@@ -22,6 +22,8 @@ jobs:
           persist-credentials: false
       - run: xcodebuild -version
       - run: swift test --package-path iOS
+      - name: Verify exported photos and family metadata handling
+        run: bash iOS/Tests/apple.sh
       - name: Build camera and extensions
         run: |
           set -o pipefail

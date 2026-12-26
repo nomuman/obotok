@@ -1,6 +1,8 @@
 import Foundation
 import ImageIO
+#if canImport(UIKit)
 import UIKit
+#endif
 import Vision
 
 /// Original camera bytes stay on disk. ImageIO applies the camera orientation
@@ -36,6 +38,7 @@ enum PageReader {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, parameters as CFDictionary)
     }
 
+    #if canImport(UIKit)
     static func thumbnail(_ url: URL) async -> UIImage? {
         await Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -43,6 +46,8 @@ enum PageReader {
             return UIImage(cgImage: image)
         }.value
     }
+
+    #endif
 
     static func read(_ page: CapturePage, at url: URL) async throws -> PageReading {
         try await Task.detached(priority: .utility) {
