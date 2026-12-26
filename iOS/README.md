@@ -4,7 +4,7 @@
 
 ## 最短で試す
 
-Xcode 16.4、iOS 18以降のiPhone縦画面を想定しています。アプリはSwiftUI、撮影はAVFoundationです。外部パッケージやAPIキーは使いません。
+Xcode 26.6、iOS 18以降のiPhone縦画面を想定しています。アプリはSwiftUI、撮影はAVFoundationです。外部パッケージやAPIキーは使いません。Siriのメタデータ作成に失敗するXcode 16.4はサポート対象外です。
 
 1. リポジトリのルートで `open iOS/Obotok.xcodeproj` を実行し、スキーム **Obotok** を選びます。
 2. iPhoneシミュレータで実行します。右上の「…」から「写真を取り込む」を選びます。テスト用の画像は下のコマンドで起動中のシミュレータに追加できます。

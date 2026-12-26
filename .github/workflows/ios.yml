@@ -13,22 +13,26 @@ on:
         description: macOS runner for the simulator
         type: choice
         options:
-          - macos-15-intel
-          - macos-15
-        default: macos-15-intel
+          - macos-26-intel
+          - macos-26
+        default: macos-26-intel
 
 permissions:
   contents: read
 
 jobs:
   check:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 32
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: xcodebuild -version
+      - name: Require a current Siri toolchain
+        run: |
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
       - run: swift test --package-path iOS
       - name: Verify exported photos and family metadata handling
         run: bash iOS/Tests/apple.sh
@@ -42,7 +46,7 @@ jobs:
         run: python3 iOS/Tests/check-intents.py "$RUNNER_TEMP/Build/Build/Products/Debug-iphonesimulator/Obotok.app" "$RUNNER_TEMP/ios.log"
       - name: Recover a photo and exercise entry points on a fresh simulator
         run: bash iOS/Tests/simulator.sh "$RUNNER_TEMP/Build/Build/Products/Debug-iphonesimulator/Obotok.app" "$RUNNER_TEMP/screens"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: Obotok-simulator

@@ -665,8 +665,8 @@
 			isa = PBXCopyFilesBuildPhase;
 			name = "Embed ExtensionKit Extensions";
 			buildActionMask = 2147483647;
-			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
-			dstSubfolderSpec = 16;
+			dstPath = Extensions;
+			dstSubfolderSpec = 1;
 			files = (
 				E7685522A21C81338D0B0DF2,
 			);
@@ -904,9 +904,6 @@
 					"@executable_path/../../Frameworks",
 				);
 				CODE_SIGN_ENTITLEMENTS = "Support/ObotokShare.entitlements";
-				/* The app's Siri trainer reads a metadata file for every embedded extension. */
-				LM_FORCE_LINK_GENERATION = YES;
-				LM_FORCE_METADATA_OUTPUT = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				SKIP_INSTALL = YES;
 			};
@@ -925,9 +922,6 @@
 					"@executable_path/../../Frameworks",
 				);
 				CODE_SIGN_ENTITLEMENTS = "Support/ObotokShare.entitlements";
-				/* The app's Siri trainer reads a metadata file for every embedded extension. */
-				LM_FORCE_LINK_GENERATION = YES;
-				LM_FORCE_METADATA_OUTPUT = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				SKIP_INSTALL = YES;
 			};

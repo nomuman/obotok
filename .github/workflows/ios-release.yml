@@ -4,6 +4,8 @@ on:
     paths:
       - 'iOS/**'
       - '.github/workflows/ios-release.yml'
+      - 'tools/*testflight*'
+      - 'tools/check-signing.py'
   pull_request:
     paths:
       - 'iOS/**'
@@ -20,6 +22,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Exercise signing checks without credentials
+        run: |
+          bash -n tools/testflight.command
+          python3 tools/test_testflight.py
       - name: Check distribution SDK
         run: |
           xcodebuild -version

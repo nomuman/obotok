@@ -18,3 +18,13 @@ __pycache__/
 /iOS/Build/
 *.xcuserstate
 /iOS/Support/Local.xcconfig
+
+# Apple signing and distribution outputs
+*.mobileprovision
+*.p8
+*.p12
+*.cer
+*.xcarchive/
+*.ipa
+*.dSYM/
+*.dSYM.zip
