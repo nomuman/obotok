@@ -1,0 +1,53 @@
+# Obotokを家族で試す
+
+本人はTestFlightの内部テスト、家族はメールで招待した外部テストを使います。家族に開発チームの権限を渡す必要はありません。テストアプリの招待と、写真を共有するiCloudの招待は別々です。
+
+## 初回に必要な設定
+
+1. Xcode 26.6の「Settings → Accounts」で、配布に使うApple Developer Programのアカウントにサインインします。[メンバーシップの詳細](https://developer.apple.com/account/)から個人プロジェクトのTeam IDを確認します。
+2. [識別子](https://developer.apple.com/account/resources/identifiers/list)で、[本体と拡張の4つのID](../iOS/README.md#署名して実機で動かす)と機能を確認します。既定の本体IDは `jp.nomuman.obotok`、拡張の末尾は `.share`、`.widgets`、`.locked`。本体・共有・ウィジェットに `group.jp.nomuman.obotok`、本体にCloudKitの `iCloud.jp.nomuman.obotok` を関連付けます。ほかのIDを使う場合は、各IDとローカル設定を同じベースに合わせます。
+3. [App Store Connectのアプリ](https://appstoreconnect.apple.com/apps)で同じバンドルIDのレコードを確認します。未作成なら「＋ → 新規アプリ」でiOS、Obotok、日本語、本体のバンドルIDを選択します。SKUの例は `obotok-ios-001`。重複するレコードは作りません。
+4. [CloudKit Console](https://icloud.developer.apple.com/)で自分のObotokコンテナを開きます。開発側の `FamilyPhoto` に `photo`（Asset）と `thumbnail`（Bytes）を用意します。実機で開発版を使って架空の写真を送る方法でも作成できます。家族テストの前に変更差分と権限を確認し、スキーマをProductionに反映します。実際の個人写真をサンプルに使う必要はありません。
+
+## Macからアップロード
+
+リポジトリのルートで実行します。初回は上記の設定が必要です。
+
+```sh
+bash tools/testflight.command --upload
+```
+
+[スクリプト](../tools/testflight.command)はXcodeのログイン状態を利用します。Team IDは `iOS/Support/Local.xcconfig` の `DEVELOPMENT_TEAM` か、環境変数 `OBOTOK_TEAM_ID` から読み、未設定なら入力を求めます。秘密鍵、パスワード、確認コードは入力しません。ローカルの設定、署名ファイル、ビルドログはGitに追加しません。
+
+- `--archive-only` なら署名とアーカイブの検査までです。引数なしで起動した場合はアップロード直前に確認します。
+- 実行時は本体と3拡張の署名、ID、バージョン、App Group、CloudKit、Siriの4操作を調べます。エラーがあれば送信を停止します。アップロード時にXcodeがビルド番号を管理します。
+- 出力は `iOS/Build/testflight.*/` に残ります。GitHubの検査環境は署名や送信を行いません。CIが成功してもTestFlightでの処理は始まりません。
+
+## 配信する
+
+1. App Store Connectの「Obotok → TestFlight」で処理が終わったビルドを選びます。暗号化について質問された場合は、OSのCryptoKitによるAES-GCMを記録の書き出しと復元に使っていることを踏まえ、実際の配布条件に合わせて回答します。
+2. 内部グループを作り、本人を追加してビルドを割り当てます。まず起動・撮影・検索を試します。
+3. 外部グループ「家族」を作り、同じビルドを追加します。下のテスト情報と、実際に連絡可能なフィードバック先・審査連絡先を入力し、初回のTestFlight審査に提出します。公開リンクは作りません。
+4. 承認後、家族のメールアドレスを指定して招待します。自動通知を選ばなかった場合はテスターに通知します。各自のiPhoneでTestFlightからインストールします。
+5. アプリ内の右上の人のアイコンから「家族を招待する」を選びます。相手が参加したら、確認用の紙の写真を1枚送ります。相手側でアルバムを更新し、自分用の記録が共有されていないことを確かめます。
+
+## テスト情報の文案
+
+### ベータ版の説明
+
+Obotokは、お知らせ、持ち物、食品のラベルを撮って後で探せるiPhone用のカメラです。写真アプリとは別に端末内に保存します。文字の読み取りと検索は端末内で行います。自分で選んだ写真はiCloudの招待制アルバムで共有できます。
+
+### テストしてほしいこと
+
+- 手書きのメモやお知らせを1枚撮り、閉じてから元の言葉で検索してください。小さい字が読めない場合は、どんな紙だったかをお知らせください。
+- 紙の表と裏を追加し、共有する前に相手に渡すページが合っているか確認してください。
+- 「オボトックで撮る」「オボトックで探す」とSiriに話しかけてください。設定で通知を有効にした場合は、提案された日時と紙に書かれた期限を見比べてください。
+- テスト中は原本を残してください。アプリを削除すると手元の記録も消えます。実際の個人情報が写ったスクリーンショットは送らないでください。
+
+### 審査メモ
+
+撮影・検索にはアプリ独自のアカウントが不要です。撮影にはカメラの許可が必要です。カメラが使えない場合は右上の「…」から写真を取り込めます。通知は設定画面から有効にできます。家族の共有のみiCloudへのサインインが必要です。2台の端末で招待を承諾した後、一覧の詳細から選んだ1枚を送れます。既存の写真が自動で共有されることはありません。
+
+## Appleの案内
+
+[アプリの登録](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/) ／ [アップロード](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) ／ [外部テスターの招待](https://developer.apple.com/jp/help/app-store-connect/test-a-beta-version/invite-external-testers/) ／ [CloudKitスキーマ](https://developer.apple.com/documentation/cloudkit/deploying-an-icloud-container-s-schema) ／ [暗号化の申告](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/)

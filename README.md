@@ -4,7 +4,7 @@
 
 思い出は、忘れたくないから撮る。用事は、忘れてもいいように撮る。
 
-[**iPhone版を開く**](iOS/)　・　[実機で試す手順](docs/ios-acceptance.md)　・　[ビルド結果](https://github.com/nomuman/obotok/actions/workflows/ios.yml)
+[**iPhone版を開く**](iOS/)　・　[家族でTestFlightを試す準備](docs/testflight.md)　・　[実機で試す手順](docs/ios-acceptance.md)　・　[ビルド結果](https://github.com/nomuman/obotok/actions/workflows/ios.yml)
 
 起動するとカメラが開きます。シャッターを押すと、写真アプリに混ぜずに保存します。名前をつけたり、フォルダを選んだりする必要はありません。あとで「牛乳パック」や型番の一部から元の写真を探せます。
 
