@@ -13,16 +13,16 @@ on:
         description: macOS runner for the simulator
         type: choice
         options:
-          - macos-26-intel
+          - macos-15-intel
           - macos-26
-        default: macos-26-intel
+        default: macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   check:
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@v6
@@ -30,6 +30,11 @@ jobs:
           persist-credentials: false
       - name: Require a current Siri toolchain
         run: |
+          # Exercise the minimum deployment OS on macOS 15, without its Xcode 16 default.
+          if [[ -d /Applications/Xcode_26.3.app && "$(sw_vers -productVersion)" == 15.* ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           xcodebuild -version
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
           test "${sdk%%.*}" -ge 26
