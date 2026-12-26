@@ -1,0 +1,85 @@
+import Foundation
+import ImageIO
+import UIKit
+import Vision
+
+/// Original camera bytes stay on disk. ImageIO applies the camera orientation
+/// while downsampling, avoiding a full-resolution UIKit decode for every row.
+enum PageReader {
+    static func format(of data: Data) async throws -> String {
+        try await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  CGImageSourceGetCount(source) > 0,
+                  let type = CGImageSourceGetType(source) as String?,
+                  Self.scaled(source, pixels: 48) != nil else { throw ArchiveError.unsupportedImage }
+            switch type {
+            case "public.jpeg": return "jpg"
+            case "public.heic": return "heic"
+            case "public.heif": return "heif"
+            case "public.png": return "png"
+            case "public.tiff": return "tiff"
+            case "public.avif": return "avif"
+            case "com.compuserve.gif": return "gif"
+            case "org.webmproject.webp": return "webp"
+            default: throw ArchiveError.unsupportedImage
+            }
+        }.value
+    }
+
+    private static func scaled(_ source: CGImageSource, pixels: Int) -> CGImage? {
+        let parameters: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, parameters as CFDictionary)
+    }
+
+    static func thumbnail(_ url: URL) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = scaled(source, pixels: 420) else { return nil }
+            return UIImage(cgImage: image)
+        }.value
+    }
+
+    static func read(_ page: CapturePage, at url: URL) async throws -> PageReading {
+        try await Task.detached(priority: .utility) {
+            try autoreleasepool {
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = scaled(source, pixels: 3600) else { throw ArchiveError.unsupportedImage }
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.recognitionLanguages = ["ja-JP", "en-US"]
+                // Never autocorrect model numbers and reference codes.
+                request.usesLanguageCorrection = false
+                let handler = VNImageRequestHandler(cgImage: image, options: [:])
+                try handler.perform([request])
+                let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }
+                let calendar = ArchiveText.calendar
+                let dates = lines.flatMap { line in
+                    ArchiveText.candidates(line: line.string, confidence: line.confidence,
+                                           takenAt: page.createdAt, calendar: calendar)
+                }
+                var tags: [String] = []
+                if lines.isEmpty {
+                    let classify = VNClassifyImageRequest()
+                    try? handler.perform([classify])
+                    for hit in (classify.results ?? []).prefix(3) where hit.confidence > 0.85 {
+                        if let name = objectHints[hit.identifier] { tags.append(name) }
+                    }
+                }
+                return PageReading(text: lines.map(\.string).joined(separator: "\n"), tags: tags, dates: dates)
+            }
+        }.value
+    }
+
+    // Closed vocabulary for finding objects, never used for dates, disposal or alerts.
+    private static let objectHints = [
+        "key": "鍵", "wallet": "財布", "umbrella": "傘", "box": "箱", "book": "本",
+        "bottle": "ボトル", "bag": "かばん", "remote_control": "リモコン", "bicycle": "自転車",
+        "backpack": "リュック", "shelf": "棚", "clock": "時計", "watch": "腕時計", "shoe": "靴",
+        "headphones": "ヘッドホン", "sunglasses": "サングラス", "camera": "カメラ"
+    ]
+}

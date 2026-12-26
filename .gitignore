@@ -10,3 +10,11 @@ __pycache__/
 /research/incoming/
 /.venv/
 /node_modules/
+
+/iOS/.build/
+/iOS/.swiftpm/
+**/xcuserdata/
+**/DerivedData/
+/iOS/Build/
+*.xcuserstate
+/iOS/Support/Local.xcconfig

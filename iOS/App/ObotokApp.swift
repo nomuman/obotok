@@ -1,0 +1,329 @@
+import PhotosUI
+import SwiftUI
+import UserNotifications
+
+extension Font {
+    static func seed(_ style: TextStyle, weight: Weight = .regular) -> Font {
+        let size: CGFloat
+        switch style {
+        case .largeTitle: size = 34
+        case .title: size = 28
+        case .title2: size = 22
+        case .title3: size = 20
+        case .headline, .body: size = 17
+        case .callout: size = 16
+        case .subheadline: size = 15
+        case .footnote: size = 13
+        case .caption: size = 12
+        default: size = 11
+        }
+        return .custom("LINESeedJPApp_TTF-Regular", size: size, relativeTo: style).weight(weight)
+    }
+}
+
+@main
+struct ObotokApp: App {
+    @UIApplicationDelegateAdaptor(FamilyAppDelegate.self) private var delegate
+    @StateObject private var store = ArchiveStore()
+    @StateObject private var family = FamilyStore.shared
+
+    init() {
+        let bar = UINavigationBarAppearance()
+        bar.configureWithDefaultBackground()
+        if let face = UIFont(name: "LINESeedJPApp_TTF-Regular", size: 17) {
+            bar.titleTextAttributes = [.font: face]
+            bar.largeTitleTextAttributes = [.font: face.withSize(31)]
+        }
+        UINavigationBar.appearance().standardAppearance = bar
+        UNUserNotificationCenter.current().delegate = ReminderOpener.shared
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            CameraHome()
+                .environmentObject(store)
+                .environmentObject(family)
+                .font(.seed(.body))
+                .tint(Color("Ink"))
+                .environment(\.locale, Locale(identifier: "ja_JP"))
+        }
+    }
+}
+
+private final class ReminderOpener: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = ReminderOpener()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let id = response.notification.request.content.userInfo["id"] as? String
+        await MainActor.run { ObotokEntry.request(id.flatMap(UUID.init(uuidString:)).map { "record/" + $0.uuidString } ?? "due") }
+    }
+}
+
+enum Destination: Identifiable, Equatable {
+    case archive, search, due, family, preferences, detail(UUID)
+    var id: String {
+        switch self {
+        case .archive: return "archive"
+        case .search: return "search"
+        case .due: return "due"
+        case .family: return "family"
+        case .preferences: return "preferences"
+        case .detail(let id): return id.uuidString
+        }
+    }
+}
+
+struct CameraHome: View {
+    @EnvironmentObject private var store: ArchiveStore
+    @EnvironmentObject private var family: FamilyStore
+    @Environment(\.scenePhase) private var scene
+    @State private var screen: Destination?
+    @State private var pendingScreen: Destination?
+    @State private var picker = false
+    @State private var imports = [PhotosPickerItem]()
+    @State private var adding: UUID?
+    @State private var familyPickerOpen = false
+    @State private var last: UUID?
+    @State private var toast = UUID()
+    @State private var importing = false
+    @State private var activeInbox = false
+    @State private var error: String?
+    @State private var readyForCamera = false
+
+    var body: some View {
+        ZStack {
+            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && error == nil, persist: persist)
+            VStack(spacing: 0) {
+                header
+                Spacer()
+                if let adding {
+                    Button("「\(store.record(adding)?.title ?? "写真")」に追加をやめる", systemImage: "xmark.circle.fill") {
+                        self.adding = nil
+                    }
+                    .lineLimit(1).padding(10).background(.black.opacity(0.82), in: Capsule())
+                    .padding(.horizontal).padding(.bottom, 40)
+                } else if let id = last, let recent = store.record(id) {
+                    HStack(spacing: 22) {
+                        Button(recent.needsBack ? "裏面を撮る" : "ページ追加", systemImage: "plus.rectangle.on.rectangle") {
+                            addPage(to: id)
+                        }
+                        if let page = recent.pages.last {
+                            let url = ArchiveStore.fileURL(for: page)
+                            FamilyShareButton(store: family, id: page.id, onPresentationChange: { isOpen in
+                                familyPickerOpen = isOpen
+                                if !isOpen { toast = UUID() }
+                            }) { try Data(contentsOf: url) }
+                                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                        }
+                    }
+                    .font(.seed(.subheadline))
+                    .padding(.horizontal, 18).background(.black.opacity(0.82), in: Capsule())
+                    .padding(.bottom, 40)
+                }
+                footer
+            }
+            .tint(.white).foregroundStyle(.white)
+            if scene != .active {
+                Color.black.ignoresSafeArea().accessibilityHidden(true)
+            }
+        }
+        .onOpenURL(perform: route)
+        .onChange(of: store.records) { _, _ in updateWidget() }
+        .onReceive(NotificationCenter.default.publisher(for: .obotokRoute)) { _ in consumeIntent() }
+        .onChange(of: family.presentFamily, initial: true) { _, value in
+            if value { family.presentFamily = false; show(.family) }
+        }
+        .sheet(item: $screen, onDismiss: {
+            if let pendingScreen { screen = pendingScreen; self.pendingScreen = nil }
+        }) { screen in
+            Group {
+                switch screen {
+                case .family:
+                    FamilyView(store: family, importPhoto: { data in
+                        _ = try await store.capture(data)
+                    })
+                case .preferences: SettingsView()
+                default: ArchiveView(initial: screen, addPage: addPage)
+                }
+            }
+            .foregroundStyle(.primary)
+            .font(.seed(.body))
+            .tint(Color("Ink"))
+            .privacyCover()
+        }
+        .photosPicker(isPresented: $picker, selection: $imports, maxSelectionCount: 10,
+                      selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
+        .onChange(of: imports) { _, batch in
+            guard !batch.isEmpty else { return }
+            imports = []
+            Task { await ingest(batch) }
+        }
+        .onChange(of: store.errorMessage) { _, message in
+            if let message, screen == nil { error = message; store.errorMessage = nil }
+        }
+        .alert("確認してください", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("閉じる") { error = nil }
+        } message: { Text(error ?? "") }
+        .task(id: toast) {
+            try? await Task.sleep(for: .seconds(7))
+            if !Task.isCancelled && !familyPickerOpen { last = nil }
+        }
+        .task(id: scene) {
+            guard scene == .active else { return }
+            consumeIntent()
+            readyForCamera = true
+            await store.start()
+            guard !Task.isCancelled, store.ready else { return }
+            updateWidget()
+            await drainInbox()
+            guard !Task.isCancelled else { return }
+            await LockedIntake.observe(store: { data, id, date in
+                _ = try await store.capture(data, sourceID: id, capturedAt: date)
+            }, onFailure: { error = $0 })
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Spacer().frame(width: 54)
+            if importing { ProgressView().tint(.white) }
+            Spacer()
+            Button { show(.family) } label: {
+                Image(systemName: "person.2").frame(width: 46, height: 48)
+            }.accessibilityLabel("家族")
+            Menu {
+                Button("写真を取り込む", systemImage: "photo.on.rectangle") { picker = true }
+                    .disabled(importing)
+                Button("期限を見る", systemImage: "calendar") { show(.due) }
+                Button("設定", systemImage: "gearshape") { show(.preferences) }
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 46, height: 48)
+            }.accessibilityLabel("取り込みと設定")
+        }.font(.system(size: 21)).padding(.horizontal, 12)
+    }
+
+    private var footer: some View {
+        HStack {
+            Button { show(.archive) } label: {
+                if let newest = store.records.first?.pages.first {
+                    PageThumbnail(page: newest)
+                        .frame(width: 47, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.75)))
+                        .frame(width: 64, height: 70)
+                } else {
+                    Image(systemName: "rectangle.stack").font(.system(size: 25)).frame(width: 64, height: 70)
+                }
+            }.accessibilityLabel("撮ったもの").accessibilityIdentifier("archive")
+            Spacer()
+            Button { show(.search) } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .medium)).frame(width: 64, height: 70)
+            }.accessibilityLabel("探す").accessibilityIdentifier("search")
+        }.padding(.horizontal, 22).frame(height: 78).padding(.bottom, 18)
+    }
+
+    private func updateWidget() {
+        let dates = store.records.compactMap { record -> Date? in
+            guard !record.isCompleted else { return nil }
+            if let reminder = record.reminder { return reminder }
+            guard record.dates.count == 1, let due = record.dates.first,
+                  due.explicitYear, due.confident else { return nil }
+            return due.date
+        }
+        ObotokWidgetSnapshot.update(dates)
+    }
+
+    private func consumeIntent() {
+        if let url = ObotokEntry.takeURL() { route(url) }
+    }
+
+    private func route(_ url: URL) {
+        guard url.scheme == "obotok" else { return }
+        switch url.host {
+        case "capture": adding = nil; pendingScreen = nil; picker = false; screen = nil
+        case "search": show(.search)
+        case "due": show(.due)
+        case "family": show(.family)
+        case "archive": show(.archive)
+        case "record":
+            if let id = UUID(uuidString: url.lastPathComponent) { show(.detail(id)) }
+        default: break
+        }
+    }
+
+    private func show(_ destination: Destination) {
+        picker = false
+        last = nil
+        if screen == nil { screen = destination }
+        else if screen != destination { pendingScreen = destination; screen = nil }
+    }
+
+    private func addPage(to id: UUID) {
+        last = nil
+        adding = id
+        screen = nil
+    }
+
+    @MainActor
+    private func persist(_ data: Data) async throws {
+        let id = try await store.capture(data, addingTo: adding)
+        adding = nil
+        last = id
+        toast = UUID()
+    }
+
+    private func ingest(_ batch: [PhotosPickerItem]) async {
+        importing = true
+        defer { importing = false }
+        var failures = 0
+        for item in batch {
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    failures += 1; continue
+                }
+                _ = try await store.capture(data)
+            } catch { failures += 1 }
+        }
+        if failures > 0 { error = "\(failures)枚を取り込めませんでした。元の写真は残っています。" }
+        else { show(.archive) }
+    }
+
+    private func drainInbox() async {
+        guard !activeInbox else { return }
+        activeInbox = true
+        defer { activeInbox = false }
+        do {
+            let entries = try await Task.detached { try ImportInbox.pending() }.value
+            for entry in entries {
+                if Task.isCancelled { return }
+                do {
+                    let data = try await Task.detached { try entry.read() }.value
+                    _ = try await store.capture(data, sourceID: entry.id, capturedAt: entry.capturedAt)
+                    try await Task.detached { try entry.remove() }.value
+                } catch { self.error = "取り込めなかった写真は次に開いたときに再試行します。" }
+            }
+        } catch {
+            #if !targetEnvironment(simulator)
+            self.error = "共有シートの受信箱を開けません。"
+            #endif
+        }
+    }
+}
+
+extension View {
+    func privacyCover() -> some View { modifier(PrivacyCover()) }
+}
+
+private struct PrivacyCover: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    func body(content: Content) -> some View {
+        content.overlay {
+            if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() }
+        }
+    }
+}

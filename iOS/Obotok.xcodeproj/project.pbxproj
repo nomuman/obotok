@@ -1,0 +1,1144 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		00F6EFBEA757C30C9149BB9F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ArchiveView.swift;
+			path = "App/ArchiveView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		D3ACC9EBC5E65AE60D5A6341 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = DetailView.swift;
+			path = "App/DetailView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		8A354A01B89657A85B1714F5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ObotokApp.swift;
+			path = "App/ObotokApp.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		5810332638AE64BB4D96445B = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = BackupPages.swift;
+			path = "Backup/BackupPages.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		42D13A57374EB8129D7DED72 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = BackupView.swift;
+			path = "Backup/BackupView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		7BE8C19910D501915F8F454C = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SealedBackup.swift;
+			path = "Backup/SealedBackup.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		B126B8091123409216FD7619 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = NativeCamera.swift;
+			path = "Camera/NativeCamera.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		B6062DC55B523259F2A559F2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ArchiveStore.swift;
+			path = "Core/ArchiveStore.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		A6198192C2C19EDEA001411D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ArchiveDisk.swift;
+			path = "Core/Logic/ArchiveDisk.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		806D4E3A91B7FC93979CF92F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = Record.swift;
+			path = "Core/Logic/Record.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		1FE13D099D4D9B27C47947BE = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PageReader.swift;
+			path = "Core/PageReader.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		3016096221437A1FCDFC91CC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = FamilyAlbum.swift;
+			path = "Family/FamilyAlbum.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		CCF06E5525E4B73194343B3B = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = FamilyDelegates.swift;
+			path = "Family/FamilyDelegates.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		8D650037E9C37DFBE923EBF9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = FamilyImages.swift;
+			path = "Family/FamilyImages.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		E1A3E994F768492B513997F4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = FamilyStore.swift;
+			path = "Family/FamilyStore.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		43A50880992186B1FE90D1D6 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = FamilyView.swift;
+			path = "Family/FamilyView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		40365B8045632977CB8F4137 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = LockedCamera.swift;
+			path = "Locked/LockedCamera.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		4598FFBC600CB919C385AA58 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = LockedIntake.swift;
+			path = "Locked/LockedIntake.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		D8143794253822D6730248C0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			name = "LINE-Seed-JP-OFL.txt";
+			path = "Resources/LINE-Seed-JP-OFL.txt";
+			sourceTree = SOURCE_ROOT;
+		};
+		2399C39F2071E6429DD599F1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = file.ttf;
+			name = "LINESeedJP-Regular.ttf";
+			path = "Resources/LINESeedJP-Regular.ttf";
+			sourceTree = SOURCE_ROOT;
+		};
+		3A7C2FE66C74C5F7045B3173 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			name = Media.xcassets;
+			path = "Resources/Media.xcassets";
+			sourceTree = SOURCE_ROOT;
+		};
+		838AAC34B37C432B424320A5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ShareViewController.swift;
+			path = "Share/ShareViewController.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		B9257521C48F51ED8193BBB1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ImportInbox.swift;
+			path = "Shared/ImportInbox.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		5D5CD123F487838B94E41B7D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ObotokEntry.swift;
+			path = "Shared/ObotokEntry.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		CD49597110EEA045776CD427 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ObotokIntents.swift;
+			path = "Shared/ObotokIntents.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		CF29F346BD0F791F2AB916A5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ObotokWidgetSnapshot.swift;
+			path = "Shared/ObotokWidgetSnapshot.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		81C0CE175CAC2A11532066D9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			name = Identity.xcconfig;
+			path = "Support/Identity.xcconfig";
+			sourceTree = SOURCE_ROOT;
+		};
+		CE8DB1936FA2C3C4A6914044 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			name = Obotok.entitlements;
+			path = "Support/Obotok.entitlements";
+			sourceTree = SOURCE_ROOT;
+		};
+		755515B20B7D2EC38BD1AF43 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			name = Obotok.plist;
+			path = "Support/Obotok.plist";
+			sourceTree = SOURCE_ROOT;
+		};
+		0126A8633ADE7691A3A38C4F = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			name = ObotokLocked.plist;
+			path = "Support/ObotokLocked.plist";
+			sourceTree = SOURCE_ROOT;
+		};
+		2DB9C07A46F9C98A15D5330E = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			name = ObotokShare.entitlements;
+			path = "Support/ObotokShare.entitlements";
+			sourceTree = SOURCE_ROOT;
+		};
+		BA71BB269BEE122CEA2A52F2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			name = ObotokShare.plist;
+			path = "Support/ObotokShare.plist";
+			sourceTree = SOURCE_ROOT;
+		};
+		9B11F0A3967423B2AE90E2F5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			name = ObotokWidgets.entitlements;
+			path = "Support/ObotokWidgets.entitlements";
+			sourceTree = SOURCE_ROOT;
+		};
+		3B57D3B6FDA3387BBE3FF3DA = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			name = ObotokWidgets.plist;
+			path = "Support/ObotokWidgets.plist";
+			sourceTree = SOURCE_ROOT;
+		};
+		2A2188F805231FD723F6C222 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xml;
+			name = PrivacyInfo.xcprivacy;
+			path = "Support/PrivacyInfo.xcprivacy";
+			sourceTree = SOURCE_ROOT;
+		};
+		764810E074514BF1582D1EFD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ObotokWidgets.swift;
+			path = "Widgets/ObotokWidgets.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		8DC201C7641FCED84CD51A53 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Obotok.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5DC2395E137D3A6718EDD9F8 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = ObotokWidgets.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		E898A43F511A7226337B4B54 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = ObotokShare.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		DEB8852C07F4687C044C9CF9 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = ObotokLocked.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		13C4608B5138EBE9B3A45A55 = {
+			isa = PBXGroup;
+			name = App;
+			children = (
+				00F6EFBEA757C30C9149BB9F,
+				D3ACC9EBC5E65AE60D5A6341,
+				8A354A01B89657A85B1714F5,
+			);
+			sourceTree = "<group>";
+		};
+		C409C14DD49C4E9E6079ECBC = {
+			isa = PBXGroup;
+			name = Backup;
+			children = (
+				5810332638AE64BB4D96445B,
+				42D13A57374EB8129D7DED72,
+				7BE8C19910D501915F8F454C,
+			);
+			sourceTree = "<group>";
+		};
+		14A501F51E7BA59589DA6237 = {
+			isa = PBXGroup;
+			name = Camera;
+			children = (
+				B126B8091123409216FD7619,
+			);
+			sourceTree = "<group>";
+		};
+		2BA340BF271E1A0E2D6B10FC = {
+			isa = PBXGroup;
+			name = Core;
+			children = (
+				B6062DC55B523259F2A559F2,
+				A6198192C2C19EDEA001411D,
+				806D4E3A91B7FC93979CF92F,
+				1FE13D099D4D9B27C47947BE,
+			);
+			sourceTree = "<group>";
+		};
+		4EE1A9A44CE70EE357A0EFC1 = {
+			isa = PBXGroup;
+			name = Family;
+			children = (
+				3016096221437A1FCDFC91CC,
+				CCF06E5525E4B73194343B3B,
+				8D650037E9C37DFBE923EBF9,
+				E1A3E994F768492B513997F4,
+				43A50880992186B1FE90D1D6,
+			);
+			sourceTree = "<group>";
+		};
+		CE52FDF64BD15543ED33989F = {
+			isa = PBXGroup;
+			name = Locked;
+			children = (
+				40365B8045632977CB8F4137,
+				4598FFBC600CB919C385AA58,
+			);
+			sourceTree = "<group>";
+		};
+		369366657F0CC118760331FE = {
+			isa = PBXGroup;
+			name = Resources;
+			children = (
+				D8143794253822D6730248C0,
+				2399C39F2071E6429DD599F1,
+				3A7C2FE66C74C5F7045B3173,
+			);
+			sourceTree = "<group>";
+		};
+		17D2BF017989800CA054E4B3 = {
+			isa = PBXGroup;
+			name = Share;
+			children = (
+				838AAC34B37C432B424320A5,
+			);
+			sourceTree = "<group>";
+		};
+		B8A7C4C7C43B9A2F11EEEA63 = {
+			isa = PBXGroup;
+			name = Shared;
+			children = (
+				B9257521C48F51ED8193BBB1,
+				5D5CD123F487838B94E41B7D,
+				CD49597110EEA045776CD427,
+				CF29F346BD0F791F2AB916A5,
+			);
+			sourceTree = "<group>";
+		};
+		A3ED5DFA6C4E3E989B0BD6B3 = {
+			isa = PBXGroup;
+			name = Support;
+			children = (
+				81C0CE175CAC2A11532066D9,
+				CE8DB1936FA2C3C4A6914044,
+				755515B20B7D2EC38BD1AF43,
+				0126A8633ADE7691A3A38C4F,
+				2DB9C07A46F9C98A15D5330E,
+				BA71BB269BEE122CEA2A52F2,
+				9B11F0A3967423B2AE90E2F5,
+				3B57D3B6FDA3387BBE3FF3DA,
+				2A2188F805231FD723F6C222,
+			);
+			sourceTree = "<group>";
+		};
+		0008CA60E7F2AC91C768CE25 = {
+			isa = PBXGroup;
+			name = Widgets;
+			children = (
+				764810E074514BF1582D1EFD,
+			);
+			sourceTree = "<group>";
+		};
+		6754AF9632A2745E85C293E5 = {
+			isa = PBXGroup;
+			name = Products;
+			children = (
+				8DC201C7641FCED84CD51A53,
+				5DC2395E137D3A6718EDD9F8,
+				E898A43F511A7226337B4B54,
+				DEB8852C07F4687C044C9CF9,
+			);
+			sourceTree = "<group>";
+		};
+		4813494D137E1631BBA301D5 = {
+			isa = PBXGroup;
+			children = (
+				13C4608B5138EBE9B3A45A55,
+				C409C14DD49C4E9E6079ECBC,
+				14A501F51E7BA59589DA6237,
+				2BA340BF271E1A0E2D6B10FC,
+				4EE1A9A44CE70EE357A0EFC1,
+				CE52FDF64BD15543ED33989F,
+				369366657F0CC118760331FE,
+				17D2BF017989800CA054E4B3,
+				B8A7C4C7C43B9A2F11EEEA63,
+				A3ED5DFA6C4E3E989B0BD6B3,
+				0008CA60E7F2AC91C768CE25,
+				6754AF9632A2745E85C293E5,
+			);
+			sourceTree = "<group>";
+		};
+		3F2D2D1D6EDAB17A969CCDEA = {
+			isa = PBXBuildFile;
+			fileRef = 00F6EFBEA757C30C9149BB9F;
+		};
+		4588D3A2D9A152C5BAE6CD66 = {
+			isa = PBXBuildFile;
+			fileRef = D3ACC9EBC5E65AE60D5A6341;
+		};
+		01DAE599021E938BEF77E384 = {
+			isa = PBXBuildFile;
+			fileRef = 8A354A01B89657A85B1714F5;
+		};
+		A11960F6E93EB631B3302126 = {
+			isa = PBXBuildFile;
+			fileRef = 5810332638AE64BB4D96445B;
+		};
+		95C6051E7F9098AABC5A62FC = {
+			isa = PBXBuildFile;
+			fileRef = 42D13A57374EB8129D7DED72;
+		};
+		AF6773F5035E132237EDA7C7 = {
+			isa = PBXBuildFile;
+			fileRef = 7BE8C19910D501915F8F454C;
+		};
+		F29EFBAFDACB30F1D6DF886F = {
+			isa = PBXBuildFile;
+			fileRef = B126B8091123409216FD7619;
+		};
+		8494D9A61DCE3CC0214FBF5E = {
+			isa = PBXBuildFile;
+			fileRef = B6062DC55B523259F2A559F2;
+		};
+		1488573EE707031994DA35E7 = {
+			isa = PBXBuildFile;
+			fileRef = A6198192C2C19EDEA001411D;
+		};
+		DCF8628EF6C3F79F408DC72C = {
+			isa = PBXBuildFile;
+			fileRef = 806D4E3A91B7FC93979CF92F;
+		};
+		66759883923050A4CB1478A2 = {
+			isa = PBXBuildFile;
+			fileRef = 1FE13D099D4D9B27C47947BE;
+		};
+		BEEDF47472DF2AF721F8EDD5 = {
+			isa = PBXBuildFile;
+			fileRef = 3016096221437A1FCDFC91CC;
+		};
+		A140FC7945D30CEBC2E4676C = {
+			isa = PBXBuildFile;
+			fileRef = CCF06E5525E4B73194343B3B;
+		};
+		197A4CEF87C5EBF0B188668C = {
+			isa = PBXBuildFile;
+			fileRef = 8D650037E9C37DFBE923EBF9;
+		};
+		3BE1EB49D26F8272314E0116 = {
+			isa = PBXBuildFile;
+			fileRef = E1A3E994F768492B513997F4;
+		};
+		0407F0F5D25E89940CC373B3 = {
+			isa = PBXBuildFile;
+			fileRef = 43A50880992186B1FE90D1D6;
+		};
+		1CB2ECA717F0D8EB7C3DE865 = {
+			isa = PBXBuildFile;
+			fileRef = 4598FFBC600CB919C385AA58;
+		};
+		C06EB4F8C05A568414030272 = {
+			isa = PBXBuildFile;
+			fileRef = B9257521C48F51ED8193BBB1;
+		};
+		95A558FC90C5CE35EB34D13A = {
+			isa = PBXBuildFile;
+			fileRef = 5D5CD123F487838B94E41B7D;
+		};
+		6C9AD99DF720A7C7921FE64B = {
+			isa = PBXBuildFile;
+			fileRef = CD49597110EEA045776CD427;
+		};
+		CCDC0C4FF61050609A95FBE0 = {
+			isa = PBXBuildFile;
+			fileRef = CF29F346BD0F791F2AB916A5;
+		};
+		D4E4DB0F381A8ECEE818A5D9 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3F2D2D1D6EDAB17A969CCDEA,
+				4588D3A2D9A152C5BAE6CD66,
+				01DAE599021E938BEF77E384,
+				A11960F6E93EB631B3302126,
+				95C6051E7F9098AABC5A62FC,
+				AF6773F5035E132237EDA7C7,
+				F29EFBAFDACB30F1D6DF886F,
+				8494D9A61DCE3CC0214FBF5E,
+				1488573EE707031994DA35E7,
+				DCF8628EF6C3F79F408DC72C,
+				66759883923050A4CB1478A2,
+				BEEDF47472DF2AF721F8EDD5,
+				A140FC7945D30CEBC2E4676C,
+				197A4CEF87C5EBF0B188668C,
+				3BE1EB49D26F8272314E0116,
+				0407F0F5D25E89940CC373B3,
+				1CB2ECA717F0D8EB7C3DE865,
+				C06EB4F8C05A568414030272,
+				95A558FC90C5CE35EB34D13A,
+				6C9AD99DF720A7C7921FE64B,
+				CCDC0C4FF61050609A95FBE0,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD91E433094081576654B08F = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4230ACB861C34F233E93CA7F = {
+			isa = PBXBuildFile;
+			fileRef = 2399C39F2071E6429DD599F1;
+		};
+		D359E5572C37931697A6AC4F = {
+			isa = PBXBuildFile;
+			fileRef = D8143794253822D6730248C0;
+		};
+		48A798E521EC574A2375E325 = {
+			isa = PBXBuildFile;
+			fileRef = 3A7C2FE66C74C5F7045B3173;
+		};
+		EE50B53D01F1CDCFFA60F2EA = {
+			isa = PBXBuildFile;
+			fileRef = 2A2188F805231FD723F6C222;
+		};
+		940AC4E1203256AE9C276ABF = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4230ACB861C34F233E93CA7F,
+				D359E5572C37931697A6AC4F,
+				48A798E521EC574A2375E325,
+				EE50B53D01F1CDCFFA60F2EA,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8A37F928B212428C4411D933 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 244210E48437B6556980A702;
+			proxyType = 1;
+			remoteGlobalIDString = 5893EA3391FB98707CA8C698;
+			remoteInfo = ObotokWidgets;
+		};
+		8696AE89F6B154A7C3516568 = {
+			isa = PBXTargetDependency;
+			target = 5893EA3391FB98707CA8C698;
+			targetProxy = 8A37F928B212428C4411D933;
+		};
+		591C1F3D85ACF21633ACAD70 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 244210E48437B6556980A702;
+			proxyType = 1;
+			remoteGlobalIDString = 55A530A6C455683371810E5F;
+			remoteInfo = ObotokShare;
+		};
+		7D107836B961D994E4275D79 = {
+			isa = PBXTargetDependency;
+			target = 55A530A6C455683371810E5F;
+			targetProxy = 591C1F3D85ACF21633ACAD70;
+		};
+		90F0E9244ACEDFB4D4AE986A = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 244210E48437B6556980A702;
+			proxyType = 1;
+			remoteGlobalIDString = F525401A8DCB8B5B0599AB79;
+			remoteInfo = ObotokLocked;
+		};
+		AB58AABEE0308CE1439C693F = {
+			isa = PBXTargetDependency;
+			target = F525401A8DCB8B5B0599AB79;
+			targetProxy = 90F0E9244ACEDFB4D4AE986A;
+		};
+		53BE57D8539EE5B0B7005890 = {
+			isa = PBXBuildFile;
+			fileRef = 5DC2395E137D3A6718EDD9F8;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		5594A38F87A764368E93BCBE = {
+			isa = PBXBuildFile;
+			fileRef = E898A43F511A7226337B4B54;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		C4C44C6103173953F6C21BBD = {
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed App Extensions";
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				53BE57D8539EE5B0B7005890,
+				5594A38F87A764368E93BCBE,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E7685522A21C81338D0B0DF2 = {
+			isa = PBXBuildFile;
+			fileRef = DEB8852C07F4687C044C9CF9;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		4A0A061408BD95B3F6DCF326 = {
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed ExtensionKit Extensions";
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				E7685522A21C81338D0B0DF2,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F26ED8634BD8F6FCC6B127EF = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/Obotok.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				CODE_SIGN_ENTITLEMENTS = "Support/Obotok.entitlements";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) OBOTOK_APP";
+			};
+			name = Debug;
+		};
+		C0500E97BBEDB02C945A5F22 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/Obotok.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				CODE_SIGN_ENTITLEMENTS = "Support/Obotok.entitlements";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) OBOTOK_APP";
+			};
+			name = Release;
+		};
+		BB1D851B7E667B9D0B35D1AA = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F26ED8634BD8F6FCC6B127EF,
+				C0500E97BBEDB02C945A5F22,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CCD9329E6BA3CC8AD38EC22B = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB1D851B7E667B9D0B35D1AA;
+			buildPhases = (
+				D4E4DB0F381A8ECEE818A5D9,
+				AD91E433094081576654B08F,
+				940AC4E1203256AE9C276ABF,
+				C4C44C6103173953F6C21BBD,
+				4A0A061408BD95B3F6DCF326,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8696AE89F6B154A7C3516568,
+				7D107836B961D994E4275D79,
+				AB58AABEE0308CE1439C693F,
+			);
+			name = Obotok;
+			productName = Obotok;
+			productReference = 8DC201C7641FCED84CD51A53;
+			productType = "com.apple.product-type.application";
+		};
+		D071552E219E35AEC985E7C1 = {
+			isa = PBXBuildFile;
+			fileRef = 5D5CD123F487838B94E41B7D;
+		};
+		E9D5B843B3855BF59DF5B304 = {
+			isa = PBXBuildFile;
+			fileRef = CD49597110EEA045776CD427;
+		};
+		C510CFB17E55C0BAD262A700 = {
+			isa = PBXBuildFile;
+			fileRef = CF29F346BD0F791F2AB916A5;
+		};
+		55B38581DD8E0BF037CD4B25 = {
+			isa = PBXBuildFile;
+			fileRef = 764810E074514BF1582D1EFD;
+		};
+		79C956FAE15C5117B937BCE9 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D071552E219E35AEC985E7C1,
+				E9D5B843B3855BF59DF5B304,
+				C510CFB17E55C0BAD262A700,
+				55B38581DD8E0BF037CD4B25,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBFF81C18B7B191758929A6A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		548D4F47EC28DF1FC9DFA02A = {
+			isa = PBXBuildFile;
+			fileRef = 2399C39F2071E6429DD599F1;
+		};
+		F8E80D72F55DA16F8035C741 = {
+			isa = PBXBuildFile;
+			fileRef = D8143794253822D6730248C0;
+		};
+		05612798E81220B54A9BFF13 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				548D4F47EC28DF1FC9DFA02A,
+				F8E80D72F55DA16F8035C741,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1DB0B69559BE1933CC11285A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/ObotokWidgets.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID).widgets";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				CODE_SIGN_ENTITLEMENTS = "Support/ObotokWidgets.entitlements";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		CCA36D3BE221C1C36C1EB989 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/ObotokWidgets.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID).widgets";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				CODE_SIGN_ENTITLEMENTS = "Support/ObotokWidgets.entitlements";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		AA122AD99DBA0806A067C2C3 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1DB0B69559BE1933CC11285A,
+				CCA36D3BE221C1C36C1EB989,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5893EA3391FB98707CA8C698 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA122AD99DBA0806A067C2C3;
+			buildPhases = (
+				79C956FAE15C5117B937BCE9,
+				BBFF81C18B7B191758929A6A,
+				05612798E81220B54A9BFF13,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ObotokWidgets;
+			productName = ObotokWidgets;
+			productReference = 5DC2395E137D3A6718EDD9F8;
+			productType = "com.apple.product-type.app-extension";
+		};
+		E6C6982FB91947B1A468F0F9 = {
+			isa = PBXBuildFile;
+			fileRef = B9257521C48F51ED8193BBB1;
+		};
+		19A4A24902E186862EF35494 = {
+			isa = PBXBuildFile;
+			fileRef = 838AAC34B37C432B424320A5;
+		};
+		A2B91880C2215ABE3AF85F98 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E6C6982FB91947B1A468F0F9,
+				19A4A24902E186862EF35494,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C832F30A6BDA36DCC1764C5B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B3637BE98382D70EAA2EFAA0 = {
+			isa = PBXBuildFile;
+			fileRef = 2399C39F2071E6429DD599F1;
+		};
+		C5CDAF93DD622B1943AAADB2 = {
+			isa = PBXBuildFile;
+			fileRef = D8143794253822D6730248C0;
+		};
+		928D5B0D62893A6030516AB7 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B3637BE98382D70EAA2EFAA0,
+				C5CDAF93DD622B1943AAADB2,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		177E36AE23E8C2F62176AEBF = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/ObotokShare.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID).share";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				CODE_SIGN_ENTITLEMENTS = "Support/ObotokShare.entitlements";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		530EC59F32B9FBFB9FD1B448 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/ObotokShare.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID).share";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				CODE_SIGN_ENTITLEMENTS = "Support/ObotokShare.entitlements";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		508C74479AEB47CCBB61F67D = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				177E36AE23E8C2F62176AEBF,
+				530EC59F32B9FBFB9FD1B448,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		55A530A6C455683371810E5F = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 508C74479AEB47CCBB61F67D;
+			buildPhases = (
+				A2B91880C2215ABE3AF85F98,
+				C832F30A6BDA36DCC1764C5B,
+				928D5B0D62893A6030516AB7,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ObotokShare;
+			productName = ObotokShare;
+			productReference = E898A43F511A7226337B4B54;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CC2ADC15A39DAE6D8CF81961 = {
+			isa = PBXBuildFile;
+			fileRef = 5D5CD123F487838B94E41B7D;
+		};
+		EC90C115A6F89B60CA2EA618 = {
+			isa = PBXBuildFile;
+			fileRef = CD49597110EEA045776CD427;
+		};
+		A1BF2CF70FF1786D870D504C = {
+			isa = PBXBuildFile;
+			fileRef = B126B8091123409216FD7619;
+		};
+		D3A60D5E702314B97FD10D4A = {
+			isa = PBXBuildFile;
+			fileRef = 40365B8045632977CB8F4137;
+		};
+		5D2E8D8947FCD70974F7DF5B = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC2ADC15A39DAE6D8CF81961,
+				EC90C115A6F89B60CA2EA618,
+				A1BF2CF70FF1786D870D504C,
+				D3A60D5E702314B97FD10D4A,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4CC248303C2FDC142F35AEF7 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D8DAE66E4DA7B3142A800B25 = {
+			isa = PBXBuildFile;
+			fileRef = 2399C39F2071E6429DD599F1;
+		};
+		CF3C1E61E65BC1844667D9C2 = {
+			isa = PBXBuildFile;
+			fileRef = D8143794253822D6730248C0;
+		};
+		A570E47E057A7D5D2D9FF545 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D8DAE66E4DA7B3142A800B25,
+				CF3C1E61E65BC1844667D9C2,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		23DD6EA28182D56B2D3900D2 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/ObotokLocked.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID).locked";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		119E0AFEEBC8E0B092FA2122 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Support/ObotokLocked.plist";
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OBOTOK_ID).locked";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		7053F08C22FAF9DBF132B073 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				23DD6EA28182D56B2D3900D2,
+				119E0AFEEBC8E0B092FA2122,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F525401A8DCB8B5B0599AB79 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7053F08C22FAF9DBF132B073;
+			buildPhases = (
+				5D2E8D8947FCD70974F7DF5B,
+				4CC248303C2FDC142F35AEF7,
+				A570E47E057A7D5D2D9FF545,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ObotokLocked;
+			productName = ObotokLocked;
+			productReference = DEB8852C07F4687C044C9CF9;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
+		A06D67BFB6E2C35896D0DED1 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_VERSION = 5.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+			};
+			name = Debug;
+			baseConfigurationReference = 81C0CE175CAC2A11532066D9;
+		};
+		BCEE7239182F4A06F96EBAEC = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_VERSION = 5.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_TESTABILITY = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				ONLY_ACTIVE_ARCH = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+			};
+			name = Release;
+			baseConfigurationReference = 81C0CE175CAC2A11532066D9;
+		};
+		00792998AF71CC46836A65A7 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A06D67BFB6E2C35896D0DED1,
+				BCEE7239182F4A06F96EBAEC,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		244210E48437B6556980A702 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1640;
+				LastSwiftUpdateCheck = 1640;
+			};
+			buildConfigurationList = 00792998AF71CC46836A65A7;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ja,
+				en,
+				Base,
+			);
+			mainGroup = 4813494D137E1631BBA301D5;
+			productRefGroup = 6754AF9632A2745E85C293E5;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CCD9329E6BA3CC8AD38EC22B,
+				5893EA3391FB98707CA8C698,
+				55A530A6C455683371810E5F,
+				F525401A8DCB8B5B0599AB79,
+			);
+		};
+	};
+	rootObject = 244210E48437B6556980A702;
+}
