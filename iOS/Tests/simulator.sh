@@ -38,25 +38,7 @@ for _ in range(85):
 else:
     raise RuntimeError("Recovery or Vision did not finish")
 PY
-for view in archive "record/$id" search due family capture; do
-    SIMCTL_CHILD_OBOTOK_TEST_ENTRY="$view" xcrun simctl launch --terminate-running-process "$phone" "$bundle" -AppleLanguages '(ja)' -AppleLocale ja_JP
-    sleep 4
-    xcrun simctl io "$phone" screenshot "$output/${view%%/*}.png"
-done
-# Ignore the status bar when checking for a prompt masking multiple screens.
-python3 - "$output" <<'PY'
-import hashlib, pathlib, subprocess, sys, tempfile
-images = {}
-with tempfile.TemporaryDirectory() as temp:
-    for view in ("archive", "record", "search", "due", "family", "capture"):
-        src = pathlib.Path(sys.argv[1]) / (view + ".png")
-        cropped = pathlib.Path(temp) / "view.bmp"
-        subprocess.run(["sips","-c","2250","1100","-s","format","bmp",str(src),"--out",str(cropped)],check=True,stdout=subprocess.DEVNULL)
-        key = hashlib.sha256(cropped.read_bytes()).digest()
-        assert key not in images, f"{view} and {images[key]} were identical"
-        images[key] = view
-    print("Six distinct screens captured")
-PY
+python3 iOS/Tests/screens.py "$phone" "$bundle" "$id" "$output"
 xcrun simctl terminate "$phone" "$bundle"
 xcrun simctl launch "$phone" "$bundle"
 sleep 2
