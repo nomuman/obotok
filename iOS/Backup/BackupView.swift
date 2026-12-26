@@ -39,8 +39,7 @@ private struct BackupView: View {
     @State private var pages = [Data]()
     @State private var index = 0
     @State private var preview: UIImage?
-    @State private var importedID: UUID?
-    @State private var added = 0
+    @State private var restored = false
 
     var body: some View {
         NavigationStack {
@@ -174,12 +173,15 @@ private struct BackupView: View {
         .task(id: index) { await showPage() }
 
         if record == nil {
-            if added == pages.count {
-                Text("新しい記録に\(added)枚を保存しました。")
+            if restored {
+                Text("新しい記録に\(pages.count)枚を保存しました。")
             } else {
                 Section {
-                    Button(added == 0 ? "新しい記録に全\(pages.count)枚を保存" : "残り\(pages.count - added)枚を保存") {
-                        perform { try await savePages() }
+                    Button("新しい記録に全\(pages.count)枚を保存") {
+                        perform {
+                            try await store.restore(pages)
+                            restored = true
+                        }
                     }
                     .disabled(preview == nil)
                 } footer: {
@@ -218,14 +220,6 @@ private struct BackupView: View {
         }
     }
 
-    private func savePages() async throws {
-        while added < pages.count {
-            let id = try await store.capture(pages[added], addingTo: importedID, isRestored: true)
-            importedID = id
-            added += 1
-        }
-    }
-
     private func perform(_ action: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         message = nil
@@ -233,8 +227,7 @@ private struct BackupView: View {
         Task { @MainActor in
             defer { busy = false }
             do { try await action() } catch {
-                if added > 0 { message = "\(added)枚目まで保存しました。空き容量を確認してください。" }
-                else { message = (error as? BackupIssue)?.localizedDescription ?? "読み書きできませんでした。ファイルと空き容量を確認してください。" }
+                message = (error as? BackupIssue)?.localizedDescription ?? "読み書きできませんでした。ファイルと空き容量を確認してください。"
             }
         }
     }

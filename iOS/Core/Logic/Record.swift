@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 enum CaptureCategory: String, CaseIterable, Codable, Sendable {
     case document, food, object, other
@@ -64,6 +67,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     var automatic = false
     var optedOut = false
     var rule: LeadTime?
+    var superseded: Bool?
     var text: String { pages.map(\.text).joined(separator: "\n") }
     var isProcessing: Bool { pages.contains(where: \.pending) }
     var dates: [DateCandidate] { pages.flatMap(\.dates) }
@@ -93,7 +97,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     // Dates on a receipt, a notice and an alarm describe different things.
     // Only a single, explicit, confidently read deadline contributes to the widget.
     var deadlineCandidate: DateCandidate? {
-        guard let value = soleDate, !isRevision,
+        guard let value = soleDate, !isRevision, superseded != true,
               ["賞味期限","消費期限","提出期限","必着","返送期限","持参日","消印有効","締切","期限"].contains(value.label)
         else { return nil }
         return value
@@ -124,11 +128,19 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     // for an explicit class and activity, never unrelated families or products.
     var noticeKey: String? {
         let value = compact
-        guard category == .document,
+        guard category == .document || (category == .other && isRevision),
               let group = value.range(of: #"[ぁ-んァ-ヶ一-龥a-z0-9]{1,10}組"#, options: .regularExpression),
               let event = ["遠足", "水遊び", "運動会", "発表会", "工作", "お泊まり", "参観日"].first(where: { value.contains($0) })
         else { return nil }
         return String(value[group]) + event
+    }
+    func sameNoticePeriod(as other: CaptureRecord) -> Bool {
+        let calendar = ArchiveText.calendar
+        if let date = dates.first(where: \.explicitYear)?.date,
+           let otherDate = other.dates.first(where: \.explicitYear)?.date {
+            return calendar.component(.year, from: date) == calendar.component(.year, from: otherDate)
+        }
+        return abs(createdAt.timeIntervalSince(other.createdAt)) < 90 * 86_400
     }
     var isRevision: Bool {
         ArchiveText.contains(compact, ["変更","延期","中止","訂正","改訂","取り消し","取消"])
@@ -137,7 +149,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     var canLearn: Bool { preparation != nil }
     var learnedLeadDays: Int? { canLearn ? rule?.days : nil }
     func suggestion(now: Date, calendar: Calendar) -> Date? {
-        guard !isCompleted, let candidate = soleDate,
+        guard !isCompleted, superseded != true, let candidate = soleDate,
               !ArchiveText.contains(compact, ["変更","延期","中止","訂正","未定","不要","予定","雨天","仮日程","改訂","取り消し","取消","場合","いずれか"]),
               ["賞味期限","消費期限","提出期限","必着","返送期限","持参日","消印有効","締切","期限"].contains(candidate.label) else { return nil }
         if category == .food {
@@ -147,7 +159,8 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         let task = preparation
         let defaultDays = task == .dry ? 2 : (task == .reply || candidate.label == "必着" ? 4 : 1)
         let plan = (canLearn ? rule : nil) ?? LeadTime(days: defaultDays, hour: 19, minute: 0)
-        guard let day = calendar.date(byAdding: .day, value: -plan.days, to: candidate.date),
+        guard (0...30).contains(plan.days), (0...23).contains(plan.hour), (0...59).contains(plan.minute),
+              let day = calendar.date(byAdding: .day, value: -plan.days, to: candidate.date),
               let time = calendar.date(bySettingHour: plan.hour, minute: plan.minute, second: 0, of: day),
               time > now else { return nil }
         return time
@@ -169,18 +182,52 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         return LeadTime(days: days, hour: calendar.component(.hour, from: date),
                         minute: calendar.component(.minute, from: date))
     }
-    var searchIndex: String {
-        let cal = ArchiveText.calendar
-        let stamps = ([createdAt] + dates.map(\.date)).map { date -> String in
-            let y = cal.component(.year, from: date), m = cal.component(.month, from: date), d = cal.component(.day, from: date)
-            return String(format: "%04d%02d%02d %d年%d月%d日", y, m, d, y, m, d)
+    func matchingPage(for query: String) -> (page: CapturePage, line: String?)? {
+        let words = ArchiveText.words(query)
+        guard !words.isEmpty else { return nil }
+        var best: CapturePage?
+        var score = 0
+        for page in pages {
+            let content = page.searchIndex
+            let count = words.filter { content.contains($0) }.count
+            guard count > score else { continue }
+            score = count
+            best = page
+            if count == words.count { break }
         }
-        let fields = [text, alias, category.label, taskLabel ?? ""] + pages.flatMap(\.tags) + stamps
-        return fields.map(ArchiveText.compact).joined(separator: " ")
+        guard let best else { return nil }
+        let heading = ArchiveText.compact(title)
+        let lines = best.text.split(whereSeparator: \.isNewline).map { (String($0), ArchiveText.compact(String($0))) }
+        for word in words.reversed() {
+            if let date = best.dates.first(where: { ArchiveText.stamp($0.date).contains(word) }) {
+                return (best, date.source)
+            }
+            if let line = lines.first(where: { $0.1 != heading && $0.1.contains(word) }) {
+                return (best, line.0)
+            }
+        }
+        return (best, nil)
+    }
+
+    var searchIndex: String {
+        let fields = [alias, category.label, taskLabel ?? ""].map(ArchiveText.compact)
+        return (pages.map(\.searchIndex) + fields + [ArchiveText.stamp(createdAt)]).joined(separator: " ")
+    }
+}
+
+extension CapturePage {
+    var searchIndex: String {
+        let fields = ([text] + tags).map(ArchiveText.compact)
+        return (fields + dates.map { ArchiveText.stamp($0.date) }).joined(separator: " ")
     }
 }
 
 enum ArchiveText {
+    static func stamp(_ date: Date) -> String {
+        let cal = calendar
+        let y = cal.component(.year, from: date), m = cal.component(.month, from: date), d = cal.component(.day, from: date)
+        return String(format: "%04d%02d%02d %d年%d月%d日", y, m, d, y, m, d)
+    }
     static var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = .current
@@ -197,7 +244,25 @@ enum ArchiveText {
         return String(String.UnicodeScalarView(kana))
     }
     static func words(_ s: String) -> [String] {
-        s.split(whereSeparator: \.isWhitespace).map { compact(String($0)) }.filter { !$0.isEmpty }
+        s.split(whereSeparator: \.isWhitespace).map { part in
+            let token = String(part).folding(options: .widthInsensitive, locale: Locale(identifier: "ja_JP"))
+            let range = NSRange(token.startIndex..., in: token)
+            guard token.contains("月") || token.contains("/") || token.count >= 8,
+                  let match = datePattern.firstMatch(in: token, range: range), match.range == range,
+                  let month = Int((token as NSString).substring(with: match.range(at: 2))),
+                  let day = Int((token as NSString).substring(with: match.range(at: 4))),
+                  (1...12).contains(month), (1...31).contains(day) else { return compact(token) }
+            let year = match.range(at: 1)
+            let value = year.location == NSNotFound ? "" : (token as NSString).substring(with: year)
+            let prefix = (gregorianYear(value).map(String.init) ?? "") + "年"
+            return "\(prefix)\(month)月\(day)日"
+        }.filter { !$0.isEmpty }
+    }
+    private static func gregorianYear(_ text: String) -> Int? {
+        guard text.hasPrefix("令和") else { return Int(text) }
+        let era = String(text.dropFirst(2))
+        guard let number = Int(era == "元" ? "1" : era), number > 0 else { return nil }
+        return 2018 + number
     }
     private static let labels: [(String, [String])] = [
         ("賞味期限", ["賞味期限"]), ("消費期限", ["消費期限"]), ("製造日", ["製造日", "製造年月日"]),
@@ -210,12 +275,43 @@ enum ArchiveText {
     private static let datePattern = try! NSRegularExpression(
         pattern: #"(?<![A-Za-z0-9./-])(?:(20[0-9]{2}|令和(?:元|[0-9]{1,2}))(?:年|[./-]))?([0-9]{1,2})(月|[./-])([0-9]{1,2})日?(?![A-Za-z0-9./-])"#
     )
+    typealias Line = (text: String, confidence: Float, box: CGRect)
+    static func recognizedDates(in lines: [Line], takenAt: Date, calendar: Calendar) -> [DateCandidate] {
+        let headings = Set(labels.flatMap(\.1) + ["申請期限", "実施日", "交付予定日"])
+        return lines.flatMap { line -> [DateCandidate] in
+            let token = line.text.folding(options: .widthInsensitive, locale: Locale(identifier: "ja_JP"))
+                .filter { !$0.isWhitespace }
+            let range = NSRange(token.startIndex..., in: token)
+            if datePattern.firstMatch(in: token, range: range)?.range == range, line.box.height > 0 {
+                let row = lines.filter {
+                    abs($0.box.midY - line.box.midY) < min($0.box.height, line.box.height) * 0.75
+                }
+                if row.count == 2, let left = row.first(where: { $0.box.maxX <= line.box.minX }),
+                   line.box.minX - left.box.maxX <= 0.35,
+                   headings.contains(left.text.filter { !$0.isWhitespace && $0 != ":" && $0 != "：" }) {
+                    return candidates(line: left.text + " " + line.text, confidence: 0,
+                                      takenAt: takenAt, calendar: calendar)
+                }
+            }
+            return candidates(line: line.text, confidence: line.confidence, takenAt: takenAt, calendar: calendar)
+        }
+    }
+
     static func candidates(line: String, confidence: Float, takenAt: Date, calendar: Calendar) -> [DateCandidate] {
         let normal = line.folding(options: .widthInsensitive, locale: Locale(identifier: "ja_JP"))
             .filter { !$0.isWhitespace }
         let ns = normal as NSString
         let matches = datePattern.matches(in: normal, range: NSRange(location: 0, length: ns.length))
-        let labelsFound = labels.filter { contains(normal, $0.1) }.map(\.0)
+        guard !matches.isEmpty else { return [] }
+        var remaining = normal
+        var labelsFound = [String]()
+        for (label, phrases) in labels {
+            guard contains(remaining, phrases) else { continue }
+            labelsFound.append(label)
+            for phrase in phrases {
+                remaining = remaining.replacingOccurrences(of: phrase, with: " ")
+            }
+        }
         let specific = labelsFound.filter { $0 != "期限" }
         let label = specific.count == 1 ? specific[0] : (labelsFound.count == 1 ? labelsFound[0] : "日付")
         return matches.compactMap { match in
@@ -228,17 +324,17 @@ enum ArchiveText {
             let known = !yearText.isEmpty
             guard known || part(3) == "月" || (label != "日付" && part(3) == "/") else { return nil }
             var year = calendar.component(.year, from: takenAt)
-            if yearText.hasPrefix("令和") {
-                let number = String(yearText.dropFirst(2))
-                guard let era = Int(number == "元" ? "1" : number), era > 0 else { return nil }
-                year = 2018 + era
-                guard year != 2019 || month >= 5 else { return nil }
-            } else if known, let explicit = Int(yearText) { year = explicit }
+            if known {
+                guard let explicit = gregorianYear(yearText),
+                      !yearText.hasPrefix("令和") || explicit != 2019 || month >= 5 else { return nil }
+                year = explicit
+            }
             if !known && calendar.component(.month, from: takenAt) == 12 && month == 1 { year += 1 }
             let parts = DateComponents(year: year, month: month, day: day, hour: 12)
             guard parts.isValidDate(in: calendar), let date = calendar.date(from: parts) else { return nil }
             let trustworthy = confidence >= 0.9 && matches.count == 1 && specific.count == 1 &&
-                !contains(normal, ["〜","～","~","から","または","・","か月","翌日","以降"])
+                !contains(normal, ["〜","～","~","から","または","・","か月","翌日","以降"]) &&
+                normal.range(of: #"[0-9]日(?:\([月火水木金土日祝]\))?[-−–—ー][0-9]"#, options: .regularExpression) == nil
             return DateCandidate(id: UUID(), date: date, source: line, label: label, explicitYear: known,
                                  confident: trustworthy)
         }

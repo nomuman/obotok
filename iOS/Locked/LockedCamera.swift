@@ -1,3 +1,4 @@
+import ExtensionKit
 import Foundation
 import LockedCameraCapture
 import SwiftUI

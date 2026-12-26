@@ -89,8 +89,17 @@ actor ArchiveDisk {
 
     private func snapshot() -> ArchiveSnapshot {
         var list = Array(records.values)
+        let revisions = Dictionary(grouping: notices.keys.compactMap { records[$0] }.filter(\.isRevision)) {
+            notices[$0.id]
+        }
         for i in list.indices {
-            list[i].rule = tasks[list[i].id].flatMap { options.rules[$0.rawValue] }
+            let item = list[i]
+            list[i].rule = tasks[item.id].flatMap { options.rules[$0.rawValue] }
+            if let key = notices[item.id], let matches = revisions[key],
+               matches.contains(where: { $0.id != item.id && item.sameNoticePeriod(as: $0) }) {
+                list[i].superseded = true
+                if item.automatic { list[i].reminder = nil }
+            }
         }
         list.sort { lhs, rhs in
             if lhs.createdAt == rhs.createdAt { return lhs.id.uuidString > rhs.id.uuidString }
@@ -118,8 +127,8 @@ actor ArchiveDisk {
         }
         for url in urls {
             let name = url.lastPathComponent
-            if name.hasPrefix(".deleted-") {
-                // Finish only explicit deletions interrupted by a previous process exit.
+            if name.hasPrefix(".deleted-") ||
+                (name.hasPrefix(".restore-") && UUID(uuidString: String(name.dropFirst(9))) != nil) {
                 try? files.removeItem(at: url)
                 continue
             }
@@ -186,7 +195,7 @@ actor ArchiveDisk {
     }
 
     func insert(_ bytes: Data, format: String, addingTo target: UUID?, sourceID: UUID?,
-                at date: Date, isRestored: Bool = false) throws -> (UUID, ArchiveSnapshot) {
+                at date: Date) throws -> (UUID, ArchiveSnapshot) {
         guard version > 0 else { throw ArchiveError.notReady }
         guard !bytes.isEmpty, Self.formats.contains(format) else { throw ArchiveError.unsupportedImage }
         let id = target ?? sourceID ?? UUID()
@@ -200,10 +209,6 @@ actor ArchiveDisk {
         if target != nil && records[id] == nil { throw ArchiveError.missing }
         if target == nil && records[id] != nil { throw ArchiveError.missing }
         var record = records[id] ?? CaptureRecord(id: id, createdAt: date, pages: [])
-        if isRestored {
-            record.restoredCopy = true
-            record.optedOut = true
-        }
         let page = CapturePage(id: pageID, recordID: id, format: format, createdAt: date)
         let url = Self.url(page, in: root)
         if records[id] == nil { try prepare(folder(id)) }
@@ -220,6 +225,32 @@ actor ArchiveDisk {
         return (id, snapshot())
     }
 
+    func restore(_ photos: [(data: Data, format: String)], at date: Date) throws -> (UUID, ArchiveSnapshot) {
+        guard version > 0 else { throw ArchiveError.notReady }
+        guard BackupPages.countRange.contains(photos.count) else { throw BackupIssue.size }
+        let id = UUID()
+        let staging = root.appendingPathComponent(".restore-" + id.uuidString, isDirectory: true)
+        try prepare(staging)
+        defer { if files.fileExists(atPath: staging.path) { try? files.removeItem(at: staging) } }
+        var record = CaptureRecord(id: id, createdAt: date, pages: [], restoredCopy: true, optedOut: true)
+        var remaining = BackupPages.maxTotal
+        for (data, format) in photos {
+            try Task.checkCancellation()
+            guard !data.isEmpty, Self.formats.contains(format) else { throw ArchiveError.unsupportedImage }
+            guard data.count <= min(remaining, BackupPages.maxPage) else { throw BackupIssue.size }
+            remaining -= data.count
+            let page = CapturePage(id: UUID(), recordID: id, format: format, createdAt: date)
+            try write(data, to: staging.appendingPathComponent(page.id.uuidString).appendingPathExtension(format))
+            record.pages.append(page)
+        }
+        try write(encoder.encode(record), to: staging.appendingPathComponent("record.json"))
+        try Task.checkCancellation()
+        try files.moveItem(at: staging, to: folder(id))
+        updateIndex(record)
+        version += 1
+        return (id, snapshot())
+    }
+
     func finish(_ page: CapturePage, reading: PageReading?, now: Date = Date()) throws -> ArchiveSnapshot {
         guard var record = records[page.recordID],
               let i = record.pages.firstIndex(where: { $0.id == page.id && $0.pending }) else { return snapshot() }
@@ -231,7 +262,7 @@ actor ArchiveDisk {
         if record.restoredCopy != true, let key = record.noticeKey {
             let matches = notices.filter { $0.key != record.id && $0.value == key }.keys
             for otherID in matches {
-                guard var sibling = records[otherID], !sibling.isCompleted,
+                guard var sibling = records[otherID], !sibling.isCompleted, record.sameNoticePeriod(as: sibling),
                       record.isRevision || sibling.isRevision else { continue }
                 if sibling.automatic {
                     sibling.reminder = nil

@@ -230,11 +230,147 @@ final class ArchiveTests: XCTestCase {
         let text = "さくら組 遠足\n持参日 2027年1月8日"
         let current = try await disk.finish(page, reading: reading(text), now: now)
         let initial = try XCTUnwrap(current.records.first?.reminder)
-        let (copy, both) = try await disk.insert(Data([2]), format: "jpg", addingTo: nil,
-                                                  sourceID: nil, at: now, isRestored: true)
+        let (copy, both) = try await disk.restore([(Data([2]), "jpg")], at: now)
         let second = try XCTUnwrap(both.records.first(where: { $0.id == copy })?.pages.first)
         let final = try await disk.finish(second, reading: reading(text + " 延期"), now: now)
         XCTAssertNil(final.records.first(where: { $0.id == copy })?.reminder)
         XCTAssertEqual(final.records.first(where: { $0.id == id })?.reminder, initial)
+    }
+
+    func testRestoreIsAtomicAndKeepsOrder() async throws {
+        let root = temporaryDirectory()
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let (original, _) = try await disk.insert(Data([8]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        do {
+            _ = try await disk.restore([(Data([1]), "png"), (Data(), "jpg")], at: now)
+            XCTFail("Partial restore was accepted")
+        } catch ArchiveError.unsupportedImage {}
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertEqual(remaining, [original.uuidString])
+        let pages = [(Data([1, 2]), "png"), (Data([3]), "jpg")]
+        let (copy, _) = try await disk.restore(pages, at: now)
+        let reopened = ArchiveDisk(root: root)
+        let after = try await reopened.load()
+        XCTAssertEqual(Set(after.records.map(\.id)), [original, copy])
+        let record = try XCTUnwrap(after.records.first { $0.id == copy })
+        XCTAssertEqual(record.pages.map(\.format), ["png", "jpg"])
+        XCTAssertTrue(record.optedOut && record.restoredCopy == true && record.isProcessing)
+        for (page, expected) in zip(record.pages, pages) {
+            let actual = try await reopened.data(page)
+            XCTAssertEqual(actual, expected.0)
+        }
+    }
+
+    func testIncompleteRestoreIsNeverRecoveredAsANormalPhoto() async throws {
+        let root = temporaryDirectory()
+        let partial = root.appendingPathComponent(".restore-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
+        try Data([9]).write(to: partial.appendingPathComponent(UUID().uuidString + ".jpg"))
+        let state = try await ArchiveDisk(root: root).load()
+        XCTAssertTrue(state.records.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+    }
+
+    func testDateSearchAcrossFormatsAndPages() {
+        var record = sample("提出期限 2027年1月8日")
+        for query in ["2027/1/8", "２０２７－０１－０８", "1/8", "01月08日", "2027年1月8日", "令和9年1月8日"] {
+            XCTAssertTrue(ArchiveText.words(query).allSatisfy(record.searchIndex.contains), query)
+        }
+        record.pages.append(CapturePage(id: UUID(), recordID: record.id, format: "jpg",
+                                        createdAt: now, text: "午後", pending: false))
+        XCTAssertFalse(record.searchIndex.contains("8日午後"))
+    }
+
+    func testSplitTableCellsArePairedByRowAndNeverTriggerAnAlarm() {
+        let food: [ArchiveText.Line] = [
+            ("賞味期限", 1, CGRect(x: 0.17, y: 0.65, width: 0.07, height: 0.03)),
+            ("2027.09.18", 1, CGRect(x: 0.45, y: 0.665, width: 0.14, height: 0.03)),
+            ("2027.06.17", 1, CGRect(x: 0.45, y: 0.575, width: 0.14, height: 0.03)),
+            ("製造日", 1, CGRect(x: 0.17, y: 0.56, width: 0.05, height: 0.03))
+        ]
+        let dates = ArchiveText.recognizedDates(in: food, takenAt: now, calendar: calendar)
+        XCTAssertEqual(dates.map(\.label), ["賞味期限", "製造日"])
+        XCTAssertEqual(dates.first?.source, "賞味期限 2027.09.18")
+        XCTAssertTrue(dates.allSatisfy { !$0.confident })
+        var record = sample("賞味期限\n2027.09.18")
+        record.pages[0].dates = Array(dates.prefix(1))
+        XCTAssertNil(record.widgetDeadline)
+        XCTAssertNil(record.automaticDate(now: now, calendar: calendar))
+
+        var ambiguous = food
+        ambiguous.append(("消費期限", 1, CGRect(x: 0.26, y: 0.66, width: 0.07, height: 0.03)))
+        XCTAssertEqual(ArchiveText.recognizedDates(in: ambiguous, takenAt: now, calendar: calendar).first?.label, "日付")
+        let differentRows = [food[0], food[2]]
+        XCTAssertEqual(ArchiveText.recognizedDates(in: differentRows, takenAt: now, calendar: calendar).first?.label, "日付")
+        let sameLine: [ArchiveText.Line] = [("提出期限 2027/1/8", 1, .zero)]
+        XCTAssertEqual(ArchiveText.recognizedDates(in: sameLine, takenAt: now, calendar: calendar).first?.confident, true)
+    }
+
+    func testMonthDaySearchDoesNotMatchNovemberForJanuary() {
+        var record = sample("提出期限 2027年11月8日")
+        let query = "1/8"
+        XCTAssertFalse(ArchiveText.words(query).allSatisfy(record.searchIndex.contains))
+        let back = reading("返送期限 2027-01-08")
+        let page = CapturePage(id: UUID(), recordID: record.id, format: "png", createdAt: now,
+                               text: back.text, dates: back.dates, pending: false)
+        record.pages.append(page)
+        XCTAssertEqual(record.matchingPage(for: query)?.page.id, page.id)
+        XCTAssertEqual(record.matchingPage(for: query)?.line, back.text)
+    }
+
+    func testDeadlineLabelOverlapAndAmbiguity() {
+        for label in ["提出締切", "提出〆切", "返送締切"] {
+            let record = sample(label + " 2027年1月8日")
+            XCTAssertNotNil(record.automaticDate(now: now, calendar: calendar), label)
+        }
+        for text in ["発行日・提出締切 2027年1月8日", "提出期限 2027年1月8日〜10日",
+                     "提出期限 2027年1月8日～10日", "提出期限 2027年1月8日-10日",
+                     "提出期限 2027年1月8日(金) ※中止", "提出期限 2027年1月8日 14時"] {
+            XCTAssertNil(sample(text).automaticDate(now: now, calendar: calendar), text)
+        }
+    }
+
+    func testSearchFindsTheRelevantPageAndLine() {
+        var record = sample("お知らせ\nさくら組")
+        let page = CapturePage(id: UUID(), recordID: record.id, format: "jpg", createdAt: now,
+                               text: "さくら組\n水筒とタオルを用意", pending: false)
+        record.pages.append(page)
+        let match = record.matchingPage(for: "さくら組　たおる")
+        XCTAssertEqual(match?.page.id, page.id)
+        XCTAssertEqual(match?.line, "水筒とタオルを用意")
+        XCTAssertNil(record.matchingPage(for: ""))
+        XCTAssertNil(record.matchingPage(for: "歯ブラシ"))
+    }
+
+    func testManualAlarmSurvivesRevisionButWidgetDropsOldDeadline() async throws {
+        let root = temporaryDirectory()
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let (id, start) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        _ = try await disk.finish(start.records[0].pages[0], reading: reading("さくら組 遠足\n持参日 2027/1/8"), now: now)
+        let manual = now.addingTimeInterval(3600)
+        _ = try await disk.change(id, .reminder(manual, remember: false), now: now)
+        let (other, added) = try await disk.insert(Data([2]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let notice = try XCTUnwrap(added.records.first { $0.id == other }?.pages.first)
+        _ = try await disk.finish(notice, reading: reading("さくら組 遠足 中止"), now: now)
+        let reloaded = try await ArchiveDisk(root: root).load()
+        let original = try XCTUnwrap(reloaded.records.first { $0.id == id })
+        XCTAssertEqual(original.reminder, manual)
+        XCTAssertNil(original.widgetDeadline)
+        XCTAssertNil(original.deadlineCandidate)
+        XCTAssertNil(original.suggestion(now: now, calendar: calendar))
+    }
+
+    func testPriorYearRevisionDoesNotSilenceTheNextEvent() async throws {
+        let disk = ArchiveDisk(root: temporaryDirectory())
+        _ = try await disk.load()
+        _ = try await disk.setAuto(true, now: now)
+        let (_, first) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        _ = try await disk.finish(first.records[0].pages[0], reading: reading("さくら組 遠足 延期\n持参日 2026/1/8"), now: now)
+        let (id, second) = try await disk.insert(Data([2]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let page = try XCTUnwrap(second.records.first { $0.id == id }?.pages.first)
+        let state = try await disk.finish(page, reading: reading("さくら組 遠足\n持参日 2027/1/8"), now: now)
+        XCTAssertNotNil(state.records.first { $0.id == id }?.reminder)
     }
 }

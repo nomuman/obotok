@@ -72,7 +72,7 @@ private final class ReminderOpener: NSObject, UNUserNotificationCenterDelegate {
 }
 
 enum Destination: Identifiable, Equatable {
-    case archive, search, due, family, preferences, detail(UUID)
+    case archive, search, due, family, preferences, detail(UUID, page: UUID? = nil)
     var id: String {
         switch self {
         case .archive: return "archive"
@@ -80,7 +80,7 @@ enum Destination: Identifiable, Equatable {
         case .due: return "due"
         case .family: return "family"
         case .preferences: return "preferences"
-        case .detail(let id): return id.uuidString
+        case .detail(let id, _): return id.uuidString
         }
     }
 }
@@ -103,14 +103,17 @@ struct CameraHome: View {
     @State private var familyPickerOpen = false
     @State private var last: UUID?
     @State private var toast = UUID()
-    @State private var importing = false
+    @State private var importTarget: UUID?
+    @State private var importTask: Task<Void, Never>?
+    @State private var importProgress = ""
+    private var importing: Bool { importTask != nil }
     @State private var activeInbox = false
     @State private var error: String?
     @State private var readyForCamera = false
 
     var body: some View {
         ZStack {
-            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && !scanning && error == nil,
+            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && !scanning && !importing && error == nil,
                          willCapture: {
                              shooting = true
                              shotID = UUID()
@@ -146,14 +149,25 @@ struct CameraHome: View {
                 }
                 footer
             }
-            .allowsHitTesting(!shooting)
+            .disabled(shooting || importing)
             .tint(.white).foregroundStyle(.white)
+            if importing {
+                VStack(spacing: 16) {
+                    ProgressView(importProgress).tint(.white)
+                    Button("取り込みを止める") { importTask?.cancel() }
+                        .buttonStyle(.bordered)
+                }
+                .padding(22)
+                .foregroundStyle(.white)
+                .tint(.white)
+                .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
+            }
             if scene != .active {
                 Color.black.ignoresSafeArea().accessibilityHidden(true)
             }
         }
         .onChange(of: scene) { _, phase in
-            if phase == .background { adding = nil }
+            if phase == .background && !scanning && !picker && !importing { adding = nil }
         }
         .onOpenURL(perform: route)
         .onChange(of: shooting || familyPickerOpen || picker || scanning || importing) { _, busy in
@@ -202,7 +216,10 @@ struct CameraHome: View {
         .onChange(of: imports) { _, batch in
             guard !batch.isEmpty else { return }
             imports = []
-            Task { await ingest(batch) }
+            let target = importTarget
+            importTarget = nil
+            importProgress = "写真を取り込んでいます"
+            importTask = Task { await ingest(batch, target: target) }
         }
         .onChange(of: store.errorMessage) { _, message in
             if let message, screen == nil { error = message; store.errorMessage = nil }
@@ -232,7 +249,6 @@ struct CameraHome: View {
     private var header: some View {
         HStack(spacing: 6) {
             Spacer().frame(width: 54)
-            if importing { ProgressView().tint(.white) }
             Spacer()
             Button { show(.family) } label: {
                 Image(systemName: "person.2").frame(width: 46, height: 48)
@@ -242,8 +258,10 @@ struct CameraHome: View {
                     Button("書類をスキャン", systemImage: "doc.viewfinder") { scanning = true }
                         .disabled(importing)
                 }
-                Button("写真を取り込む", systemImage: "photo.on.rectangle") { picker = true }
-                    .disabled(importing)
+                Button(adding == nil ? "写真を取り込む" : "写真をページとして追加", systemImage: "photo.on.rectangle") {
+                    importTarget = adding
+                    picker = true
+                }
                 Button("期限を見る", systemImage: "calendar") { show(.due) }
                 Button("設定", systemImage: "gearshape") { show(.preferences) }
             } label: {
@@ -331,20 +349,36 @@ struct CameraHome: View {
         toast = UUID()
     }
 
-    private func ingest(_ batch: [PhotosPickerItem]) async {
-        importing = true
-        defer { importing = false }
-        var failures = 0
-        for item in batch {
+    private func ingest(_ batch: [PhotosPickerItem], target: UUID?) async {
+        defer { importTask = nil }
+        var saved = 0
+        var addedPage: UUID?
+        var failed = [String]()
+        for (index, item) in batch.enumerated() {
+            if Task.isCancelled { break }
+            importProgress = "取り込み中　\(index + 1) / \(batch.count)"
             do {
                 guard let data = try await item.loadTransferable(type: Data.self) else {
-                    failures += 1; continue
+                    throw ArchiveError.unsupportedImage
                 }
-                _ = try await store.capture(data)
-            } catch { failures += 1 }
+                try Task.checkCancellation()
+                let page = UUID()
+                _ = try await store.capture(data, addingTo: target, sourceID: page)
+                addedPage = page
+                saved += 1
+            } catch {
+                if Task.isCancelled { break }
+                failed.append(String(index + 1))
+            }
         }
-        if failures > 0 { error = "\(failures)枚を取り込めませんでした。元の写真は残っています。" }
-        else { show(.archive) }
+        if saved > 0 { adding = nil; last = nil }
+        if Task.isCancelled {
+            error = "取り込みを止めました。\(batch.count)枚のうち\(saved)枚を保存しました。"
+        } else if !failed.isEmpty {
+            error = "\(failed.joined(separator: "、"))枚目を取り込めませんでした。保存済みは\(saved)枚です。元の写真は残っています。"
+        } else if deferredEntry == nil {
+            show(target.map { .detail($0, page: addedPage) } ?? .archive)
+        }
     }
 
     private func drainInbox() async {

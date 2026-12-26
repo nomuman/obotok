@@ -29,12 +29,17 @@ private enum Shelf: String, CaseIterable {
     case all = "すべて", due = "期限", pinned = "ピン留め", finished = "完了"
 }
 
+private struct RecordLink: Hashable {
+    let id: UUID
+    let page: UUID?
+}
+
 struct ArchiveView: View {
     let initial: Destination
     let addPage: (UUID) -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: ArchiveStore
-    @State private var path = [UUID]()
+    @State private var path = [RecordLink]()
     @State private var query = ""
     @State private var shelf: Shelf = .all
     @State private var category: CaptureCategory?
@@ -73,7 +78,7 @@ struct ArchiveView: View {
                     empty.listRowSeparator(.hidden)
                 }
                 ForEach(results) { record in
-                    NavigationLink(value: record.id) { CaptureRow(record: record) }
+                    CaptureRow(record: record, query: query)
                         .swipeActions(edge: .leading) {
                             Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
                                 Task { await store.togglePin(record.id) }
@@ -102,8 +107,8 @@ struct ArchiveView: View {
                     }
                 }
             }
-            .navigationDestination(for: UUID.self) { id in
-                DetailView(id: id, addPage: addPage)
+            .navigationDestination(for: RecordLink.self) { link in
+                DetailView(id: link.id, page: link.page, addPage: addPage)
             }
             .task {
                 guard !started else { return }
@@ -111,7 +116,7 @@ struct ArchiveView: View {
                 switch initial {
                 case .search: typing = true
                 case .due: shelf = .due
-                case .detail(let id): path = [id]
+                case .detail(let id, let page): path = [RecordLink(id: id, page: page)]
                 default: break
                 }
             }
@@ -139,15 +144,24 @@ struct ArchiveView: View {
 }
 
 extension CaptureRecord {
-    var nextDate: Date? { deadlineCandidate?.date ?? reminder }
+    var nextDate: Date? { reminder ?? deadlineCandidate?.date }
 }
 
 private struct CaptureRow: View {
     @EnvironmentObject private var store: ArchiveStore
     let record: CaptureRecord
+    let query: String
+
     var body: some View {
+        let match = record.matchingPage(for: query)
+        NavigationLink(value: RecordLink(id: record.id, page: match?.page.id)) {
+            content(page: match?.page ?? record.pages.first, excerpt: match?.line)
+        }
+    }
+
+    private func content(page: CapturePage?, excerpt: String?) -> some View {
         HStack(alignment: .center, spacing: 15) {
-            if let page = record.pages.first {
+            if let page {
                 PageThumbnail(page: page).frame(width: 65, height: 80)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
@@ -160,6 +174,12 @@ private struct CaptureRow: View {
                     if record.pages.count > 1 { Text("\(record.pages.count)枚") }
                 }.font(.seed(.caption)).foregroundStyle(.secondary)
                 Text(record.title).font(.seed(.body, weight: .medium)).lineLimit(2)
+                if let excerpt {
+                    Text(excerpt).font(.seed(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
+                }
+                if record.superseded == true {
+                    Text("変更のお知らせがあります").font(.seed(.footnote)).foregroundStyle(.secondary)
+                }
                 if !record.isCompleted, let due = record.deadlineCandidate {
                     Text("\(due.label)の候補　\(due.date.formatted(.dateTime.month().day()))")
                         .font(.seed(.footnote)).foregroundStyle(Color("Ink"))
@@ -227,7 +247,13 @@ struct SettingsView: View {
                     Text("撮った写真はこの端末のObotok内に保存します。端末のバックアップ対象外です。アプリを削除すると記録も消えます。")
                     Text("家族に送った写真は別のコピーです。元の写真を削除しても、共有は続きます。")
                 }
-                Section { NavigationLink("フォントのライセンス") { FontLicense() } }
+                Section("このアプリについて") {
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                        LabeledContent("バージョン", value: "\(version)（\(build)）")
+                    }
+                    NavigationLink("フォントのライセンス") { FontLicense() }
+                }
             }
             .toolbar { Button("閉じる") { dismiss() } }
             .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)

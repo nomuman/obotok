@@ -15,6 +15,12 @@ struct DetailView: View {
     @State private var deleting = false
     @State private var busy = false
 
+    init(id: UUID, page: UUID?, addPage: @escaping (UUID) -> Void) {
+        self.id = id
+        self.addPage = addPage
+        _selected = State(initialValue: page)
+    }
+
     var body: some View {
         Group {
             if let record = store.record(id),
@@ -123,6 +129,10 @@ struct DetailView: View {
 
     @ViewBuilder private func schedule(_ record: CaptureRecord) -> some View {
         Section {
+            if record.superseded == true {
+                Text("同じ組と行事の変更案内があります。元の期限と手動で設定した通知を確認してください。")
+                    .font(.seed(.footnote))
+            }
             if record.dates.count > 1 { Text("日付が複数あります。原文を確認してください。").font(.seed(.footnote)) }
             ForEach(record.dates) { value in
                 VStack(alignment: .leading, spacing: 4) {

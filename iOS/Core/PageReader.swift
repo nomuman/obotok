@@ -61,12 +61,11 @@ enum PageReader {
                 request.usesLanguageCorrection = false
                 let handler = VNImageRequestHandler(cgImage: image, options: [:])
                 try handler.perform([request])
-                let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }
-                let calendar = ArchiveText.calendar
-                let dates = lines.flatMap { line in
-                    ArchiveText.candidates(line: line.string, confidence: line.confidence,
-                                           takenAt: page.createdAt, calendar: calendar)
+                let lines = (request.results ?? []).compactMap { observation -> ArchiveText.Line? in
+                    guard let best = observation.topCandidates(1).first else { return nil }
+                    return (best.string, best.confidence, observation.boundingBox)
                 }
+                let dates = ArchiveText.recognizedDates(in: lines, takenAt: page.createdAt, calendar: ArchiveText.calendar)
                 var tags: [String] = []
                 if lines.isEmpty {
                     let classify = VNClassifyImageRequest()
@@ -75,7 +74,7 @@ enum PageReader {
                         if let name = objectHints[hit.identifier] { tags.append(name) }
                     }
                 }
-                return PageReading(text: lines.map(\.string).joined(separator: "\n"), tags: tags, dates: dates)
+                return PageReading(text: lines.map(\.text).joined(separator: "\n"), tags: tags, dates: dates)
             }
         }.value
     }

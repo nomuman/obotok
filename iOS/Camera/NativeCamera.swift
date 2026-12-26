@@ -28,9 +28,9 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
         for name in [AVCaptureSession.interruptionEndedNotification, AVCaptureSession.runtimeErrorNotification] {
             observers.append(center.addObserver(forName: name, object: session, queue: nil) { [weak self] _ in
                 self?.queue.async { [weak self] in
-                    guard let self, self.wantsCamera else { return }
+                    guard let self else { return }
                     if name == AVCaptureSession.runtimeErrorNotification { self.finish(nil) }
-                    self.startIfNeeded()
+                    if self.wantsCamera { self.startIfNeeded() }
                 }
             })
         }
@@ -39,7 +39,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func setActive(_ active: Bool) {
-        queue.async {
+        queue.async { [self] in
             self.wantsCamera = active
             if !active {
                 self.torch(false)
@@ -127,7 +127,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
 
     func takePhoto(rotation: CGFloat, deliver: @escaping (Data?) -> Void) {
         queue.async {
-            guard self.session.isRunning, self.completion == nil, let connection = self.output.connection(with: .video),
+            guard self.wantsCamera, self.session.isRunning, self.completion == nil, let connection = self.output.connection(with: .video),
                   connection.isActive else { DispatchQueue.main.async { deliver(nil) }; return }
             if connection.isVideoRotationAngleSupported(rotation) { connection.videoRotationAngle = rotation }
             let settings = self.output.availablePhotoCodecTypes.contains(.hevc)

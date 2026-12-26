@@ -38,14 +38,24 @@ final class ArchiveStore: ObservableObject {
     /// Neither Vision nor iCloud is on this path. Importers retire their source after success.
     @discardableResult
     func capture(_ data: Data, addingTo id: UUID? = nil, sourceID: UUID? = nil,
-                 capturedAt: Date = .now, isRestored: Bool = false) async throws -> UUID {
+                 capturedAt: Date = .now) async throws -> UUID {
         if !ready { await start() }
         guard ready else { throw ArchiveError.notReady }
         let format = try await PageReader.format(of: data)
         let (saved, state) = try await disk.insert(data, format: format, addingTo: id,
-                                                   sourceID: sourceID, at: capturedAt, isRestored: isRestored)
+                                                   sourceID: sourceID, at: capturedAt)
         apply(state)
         return saved
+    }
+
+    func restore(_ pages: [Data]) async throws {
+        if !ready { await start() }
+        var photos = [(Data, String)]()
+        for data in pages {
+            photos.append((data, try await PageReader.format(of: data)))
+        }
+        let (_, state) = try await disk.restore(photos, at: .now)
+        apply(state)
     }
 
     func record(_ id: UUID) -> CaptureRecord? { records.first { $0.id == id } }
@@ -182,7 +192,7 @@ private final class LocalAlarms {
         report(verified, nil)
         guard !updating else { return }
         updating = true
-        Task {
+        Task { [self] in
             defer { updating = false }
             while true {
                 let current = revision
