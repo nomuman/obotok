@@ -1,6 +1,5 @@
 require 'fileutils'
 require 'json'
-require 'open3'
 require 'tmpdir'
 require 'xcodeproj'
 
@@ -38,16 +37,13 @@ Dir.mktmpdir('ObotokReminder') do |dir|
   system(*build, 'build-for-testing', exception: true)
   system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome",
          "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
-  prepared = false
-  Open3.popen2e(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testOpenDeliveredReminder") do |_, log, task|
-    log.each_line do |line|
-      puts line
-      next if prepared || !line.match?(/Running tests\.\.\.|Test Suite '.*' started/)
-      sample['reminder'] = Time.now.to_i - Time.utc(2001, 1, 1).to_i + 75
-      File.write(manifest + '.tmp', JSON.generate(sample))
-      File.rename(manifest + '.tmp', manifest)
-      prepared = true
-    end
-    abort 'Notification delivery check failed' unless prepared && task.value.success?
-  end
+  system('xcrun', 'simctl', 'shutdown', phone, exception: true)
+  system('xcrun', 'simctl', 'boot', phone, exception: true)
+  system('xcrun', 'simctl', 'bootstatus', phone, '-b', exception: true)
+  loaded = IO.popen(['xcrun', 'simctl', 'get_app_container', phone, bundle, 'data'], &:read).strip
+  abort 'Expected to retain the same app container' unless File.identical?(loaded, data)
+  sample['reminder'] = Time.now.to_i - Time.utc(2001, 1, 1).to_i + 75
+  File.write(manifest + '.tmp', JSON.generate(sample))
+  File.rename(manifest + '.tmp', manifest)
+  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testOpenDeliveredReminder", exception: true)
 end

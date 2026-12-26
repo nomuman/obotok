@@ -22,6 +22,85 @@ final class ArchiveTests: XCTestCase {
         return CaptureRecord(id: id, createdAt: now, pages: [page])
     }
 
+    func testDeadlinesKeepRemindersAndCalendarDaysDistinct() {
+        var notice = sample("洗って乾かす牛乳パック\n持参日 2027年1月8日")
+        notice.reminder = notice.suggestion(now: now, calendar: calendar)
+        let other = sample("提出期限 2027年1月7日")
+        let initial = DeadlineList([other, notice], now: now, calendar: calendar)
+        XCTAssertEqual(initial.upcoming.map(\.id), [notice.id, other.id])
+        let evening = calendar.date(from: DateComponents(year: 2027, month: 1, day: 7, hour: 22))!
+        let afterAlarm = DeadlineList([notice, other], now: evening, calendar: calendar)
+        XCTAssertEqual(afterAlarm.upcoming.map(\.id), [other.id, notice.id])
+        XCTAssertTrue(afterAlarm.past.isEmpty)
+    }
+
+    func testDeadlineReviewDoesNotTurnUncertainDatesIntoPlans() {
+        var multiple = sample("工作のお知らせ")
+        let back = reading("持参日 2027年1月8日\n予備日 2027年1月9日")
+        let page = CapturePage(id: UUID(), recordID: multiple.id, format: "jpg", createdAt: now,
+                               text: back.text, dates: back.dates, pending: false)
+        multiple.pages.append(page)
+        let uncertain = [multiple, sample("締切 1月8日"), sample("提出期限 2027年1月8日", confidence: 0.5)]
+        var done = sample("提出期限 2027年1月8日")
+        done.isCompleted = true
+        let others = [done, sample("発行日 2027年1月8日"), sample("製造日 2027年1月8日"), sample("型番 FN-5028K")]
+        let list = DeadlineList(uncertain + others, now: now, calendar: calendar)
+        XCTAssertEqual(list.review.map(\.id), uncertain.map(\.id))
+        XCTAssertEqual(multiple.deadlineReference?.page.id, page.id)
+        XCTAssertEqual(multiple.deadlineReference?.date.source, "持参日 2027年1月8日")
+        XCTAssertTrue(list.upcoming.isEmpty && list.past.isEmpty)
+        XCTAssertTrue(list.review.allSatisfy { $0.reminder == nil && $0.widgetDeadline == nil })
+    }
+
+    func testSeparatedDateHeadingIsOnlyASignalToCheckThePhoto() {
+        let split = sample("工作の日\n持参日\n2027年1月15日（金）")
+        let unrelated = [sample("製造日\n2027年1月15日"), sample("受付開始\n2027年1月15日")]
+        let list = DeadlineList(unrelated + [split], now: now, calendar: calendar)
+        XCTAssertEqual(list.review.map(\.id), [split.id])
+        XCTAssertTrue(list.upcoming.isEmpty && list.past.isEmpty)
+        XCTAssertEqual(split.deadlineReference?.date.source, "2027年1月15日（金）")
+        XCTAssertNil(split.deadlineCandidate)
+        XCTAssertNil(split.automaticDate(now: now, calendar: calendar))
+        XCTAssertNil(split.widgetDeadline)
+    }
+
+    func testSplitHeadingCannotBorrowAnUnrelatedDate() {
+        let mixed = sample("発行日\n2026年12月24日\n持参日：\n2027年1月8日（金）")
+        XCTAssertEqual(mixed.deadlineReference?.date.source, "2027年1月8日（金）")
+        let unrelated = [
+            sample("持参日\n未定\n実施日 2027年1月8日"),
+            sample("持ち物\n水筒\n発行日\n2026年12月24日"),
+            sample("持参日\n実施日 2027年1月8日")
+        ]
+        XCTAssertTrue(DeadlineList(unrelated, now: now, calendar: calendar).isEmpty)
+    }
+
+    func testDeadlineReferencePrefersAnExplicitLabelOnTheRightPage() {
+        var record = sample("持参日\n2027年1月9日")
+        let back = reading("発行日 2026年12月25日\n提出期限 2027年1月5日")
+        let page = CapturePage(id: UUID(), recordID: record.id, format: "jpg", createdAt: now,
+                               text: back.text, dates: back.dates, pending: false)
+        record.pages.append(page)
+        XCTAssertEqual(record.deadlineReference?.page.id, page.id)
+        XCTAssertEqual(record.deadlineReference?.date.source, "提出期限 2027年1月5日")
+        XCTAssertNil(record.deadlineCandidate)
+        XCTAssertNil(record.suggestion(now: now, calendar: calendar))
+    }
+
+    func testDeadlineListShowsOneEntryPerRecordAndKeepsManualAlarms() {
+        var manual = sample("メモ")
+        manual.reminder = now.addingTimeInterval(60)
+        var changed = sample("提出期限 2027年1月8日")
+        changed.superseded = true
+        changed.reminder = now.addingTimeInterval(3600)
+        let old = sample("持参日 2026年1月8日")
+        let recent = sample("持参日 2026年12月25日")
+        let list = DeadlineList([old, recent, changed, manual], now: now, calendar: calendar)
+        XCTAssertEqual(list.upcoming.map(\.id), [manual.id, changed.id])
+        XCTAssertTrue(list.review.isEmpty)
+        XCTAssertEqual(list.past.map(\.id), [recent.id, old.id])
+    }
+
     func testFullWidthJapaneseDateAndModelNumber() {
         let notice = sample("提出期限：２０２７年１月８日（金）")
         XCTAssertEqual(notice.dates.first?.source, notice.text)

@@ -22,6 +22,11 @@ struct DateCandidate: Identifiable, Codable, Equatable, Sendable {
     let label: String
     let explicitYear: Bool
     let confident: Bool
+
+    static let deadlineLabels: Set<String> = [
+        "賞味期限", "消費期限", "提出期限", "必着", "返送期限", "持参日", "消印有効", "締切", "期限"
+    ]
+    var isDeadline: Bool { Self.deadlineLabels.contains(label) }
 }
 
 struct CapturePage: Identifiable, Codable, Equatable, Sendable {
@@ -97,10 +102,17 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     // Dates on a receipt, a notice and an alarm describe different things.
     // Only a single, explicit, confidently read deadline contributes to the widget.
     var deadlineCandidate: DateCandidate? {
-        guard let value = soleDate, !isRevision, superseded != true,
-              ["賞味期限","消費期限","提出期限","必着","返送期限","持参日","消印有効","締切","期限"].contains(value.label)
-        else { return nil }
+        guard let value = soleDate, !isRevision, superseded != true, value.isDeadline else { return nil }
         return value
+    }
+    var deadlineReference: (page: CapturePage, date: DateCandidate)? {
+        for page in pages {
+            if let date = page.dates.first(where: \.isDeadline) { return (page, date) }
+        }
+        for page in pages {
+            if let date = ArchiveText.splitDeadline(in: page) { return (page, date) }
+        }
+        return nil
     }
     var widgetDeadline: Date? {
         guard !isCompleted, let value = deadlineCandidate, value.explicitYear, value.confident,
@@ -151,7 +163,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     func suggestion(now: Date, calendar: Calendar) -> Date? {
         guard !isCompleted, superseded != true, let candidate = soleDate,
               !ArchiveText.contains(compact, ["変更","延期","中止","訂正","未定","不要","予定","雨天","仮日程","改訂","取り消し","取消","場合","いずれか"]),
-              ["賞味期限","消費期限","提出期限","必着","返送期限","持参日","消印有効","締切","期限"].contains(candidate.label) else { return nil }
+              candidate.isDeadline else { return nil }
         if category == .food {
             guard ["賞味期限","消費期限"].contains(candidate.label),
                   !compact.contains("製造日"), !(compact.contains("消費期限") && compact.contains("賞味期限")) else { return nil }
@@ -222,6 +234,37 @@ extension CapturePage {
     }
 }
 
+struct DeadlineList {
+    let upcoming: [CaptureRecord]
+    let review: [CaptureRecord]
+    let past: [CaptureRecord]
+
+    init(_ records: [CaptureRecord], now: Date, calendar: Calendar) {
+        let today = calendar.startOfDay(for: now)
+        var upcoming = [(date: Date, record: CaptureRecord)]()
+        var review = [CaptureRecord]()
+        var past = [(date: Date, record: CaptureRecord)]()
+        for record in records where !record.isCompleted {
+            let deadline = record.widgetDeadline.map { calendar.startOfDay(for: $0) }
+            let alarm = record.reminder
+            let nextDay = deadline.flatMap { $0 >= today ? $0 : nil }
+            let nextAlarm = alarm.flatMap { $0 > now ? $0 : nil }
+            if let next = [nextDay, nextAlarm].compactMap({ $0 }).min() {
+                upcoming.append((next, record))
+            } else if deadline == nil && record.deadlineReference != nil {
+                review.append(record)
+            } else if let last = [deadline, alarm].compactMap({ $0 }).max() {
+                past.append((last, record))
+            }
+        }
+        self.upcoming = upcoming.sorted { $0.date < $1.date }.map(\.record)
+        self.review = review
+        self.past = past.sorted { $0.date > $1.date }.map(\.record)
+    }
+
+    var isEmpty: Bool { upcoming.isEmpty && review.isEmpty && past.isEmpty }
+}
+
 enum ArchiveText {
     static func stamp(_ date: Date) -> String {
         let cal = calendar
@@ -271,6 +314,22 @@ enum ArchiveText {
         ("持参日", ["持参日","持参","持ち物"]), ("締切", ["締切","締め切り","〆切","締め切"]),
         ("期限", ["期限"])
     ]
+    private static let deadlineHeadings = Set(labels.filter { DateCandidate.deadlineLabels.contains($0.0) }
+        .flatMap(\.1) + ["申請期限"])
+
+    static func splitDeadline(in page: CapturePage) -> DateCandidate? {
+        guard page.dates.contains(where: { $0.label == "日付" }) else { return nil }
+        let lines = page.text.split(whereSeparator: \.isNewline)
+        for (heading, line) in zip(lines, lines.dropFirst()) {
+            let label = String(heading.filter { !$0.isWhitespace && $0 != ":" && $0 != "：" })
+            guard deadlineHeadings.contains(label) else { continue }
+            let value = line.drop(while: \.isWhitespace)
+            guard value.first?.isNumber == true || value.hasPrefix("令和") else { continue }
+            if let date = page.dates.first(where: { $0.label == "日付" && $0.source == line }) { return date }
+        }
+        return nil
+    }
+
     // Capture a whole date, never a product code, partial year, or a span.
     private static let datePattern = try! NSRegularExpression(
         pattern: #"(?<![A-Za-z0-9./-])(?:(20[0-9]{2}|令和(?:元|[0-9]{1,2}))(?:年|[./-]))?([0-9]{1,2})(月|[./-])([0-9]{1,2})日?(?![A-Za-z0-9./-])"#

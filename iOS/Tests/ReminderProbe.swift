@@ -29,12 +29,20 @@ final class ReminderProbe: XCTestCase {
         app.buttons["取り込みと設定"].tap()
         app.buttons["設定"].tap()
         let toggle = app.switches["期限の前に知らせる"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        XCTAssertEqual(toggle.value as? String, "0")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["許可", "Allow"])).firstMatch
-        XCTAssertTrue(allow.waitForExistence(timeout: 30))
+        if !allow.waitForExistence(timeout: 5), !system.alerts.firstMatch.exists,
+           toggle.isHittable, toggle.isEnabled, toggle.value as? String == "0" {
+            toggle.tap()
+        }
+        XCTAssertTrue(allow.wait(for: \.isHittable, toEqual: true, timeout: 25))
         allow.tap()
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1' AND enabled == true"),
+                                              object: toggle)
+        wait(for: [ready], timeout: 15)
         app.terminate()
     }
 
@@ -43,6 +51,8 @@ final class ReminderProbe: XCTestCase {
         continueAfterFailure = false
         let app = launch(entry: "due")
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let fixture = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "通知から開くテスト")).firstMatch
+        XCTAssertTrue(fixture.waitForExistence(timeout: 30), "The due list did not load the reminder fixture")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                    "通知から開くテスト", "通知　")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "The test reminder was never scheduled")

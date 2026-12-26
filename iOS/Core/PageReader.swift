@@ -39,10 +39,10 @@ enum PageReader {
     }
 
     #if canImport(UIKit)
-    static func thumbnail(_ url: URL) async -> UIImage? {
+    static func thumbnail(_ url: URL, pixels: Int) async -> UIImage? {
         await Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = scaled(source, pixels: 420) else { return nil }
+                  let image = scaled(source, pixels: pixels) else { return nil }
             return UIImage(cgImage: image)
         }.value
     }

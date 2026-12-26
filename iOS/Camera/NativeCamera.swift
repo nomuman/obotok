@@ -236,15 +236,22 @@ private struct CameraPreview: UIViewRepresentable {
 
 private final class PreviewLink: ObservableObject { weak var view: Viewfinder? }
 
-struct NativeCamera: View {
+extension Color {
+    static let shutter = Color(red: 1, green: 0.86, blue: 0.42)
+}
+
+struct NativeCamera<Accessory: View>: View {
     let enabled: Bool
     var willCapture: () -> Void = {}
     var didFinish: () -> Void = {}
+    var photoImport: (title: String, action: () -> Void)?
+    let accessory: Accessory
     let persist: @MainActor (Data) async throws -> Void
     #if OBOTOK_APP
     @State private var backgroundID: UIBackgroundTaskIdentifier = .invalid
     #endif
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var engine = CameraEngine()
     @StateObject private var preview = PreviewLink()
     @State private var busy = false
@@ -254,7 +261,7 @@ struct NativeCamera: View {
     @State private var retry = false
     private var live: Bool { enabled && scene == .active }
     private var canShoot: Bool { live && engine.state == .live && !busy && unsaved == nil }
-    private let accent = Color(red: 1, green: 0.86, blue: 0.42)
+    private let accent = Color.shutter
 
     var body: some View {
         ZStack {
@@ -263,25 +270,39 @@ struct NativeCamera: View {
                 .aspectRatio(3.0 / 4, contentMode: .fit)
                 .accessibilityHidden(true)
                 .padding(.top, 56).padding(.bottom, 128)
-            if engine.state != .live { status.padding(.horizontal, 42) }
-            VStack {
-                if engine.hasTorch && engine.state == .live {
-                    HStack {
-                        Button { engine.toggleTorch() } label: {
-                            Image(systemName: engine.light ? "flashlight.on.fill" : "flashlight.off.fill")
-                                .foregroundStyle(engine.light ? accent : .white).frame(width: 48, height: 48)
-                        }
-                        .accessibilityLabel(engine.light ? "ライトを消す" : "ライトをつける")
-                        Spacer()
-                    }.padding(.leading, 10)
+            VStack(spacing: 0) {
+                if engine.state == .live {
+                    if engine.hasTorch {
+                        HStack {
+                            Button { engine.toggleTorch() } label: {
+                                Image(systemName: engine.light ? "flashlight.on.fill" : "flashlight.off.fill")
+                                    .foregroundStyle(engine.light ? accent : .white).frame(width: 48, height: 48)
+                            }
+                            .accessibilityLabel(engine.light ? "ライトを消す" : "ライトをつける")
+                            Spacer()
+                        }.padding(.leading, 10)
+                    }
+                    Spacer(minLength: 0)
+                } else {
+                    ViewThatFits(in: .vertical) {
+                        status
+                        ScrollView { status.frame(maxWidth: .infinity) }
+                    }
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, 56).padding(.bottom, 12)
                 }
-                Spacer()
-                if !note.isEmpty {
-                    Text(note).font(.custom("LINESeedJPApp_TTF-Regular", size: 15, relativeTo: .subheadline))
-                        .padding(.vertical, 6).padding(.horizontal, 13)
-                        .background(.black.opacity(0.8), in: Capsule())
-                        .accessibilityAddTraits(.updatesFrequently)
+                VStack(spacing: 8) {
+                    accessory
+                    if !note.isEmpty {
+                        Text(note).font(.custom("LINESeedJPApp_TTF-Regular", size: 15, relativeTo: .subheadline))
+                            .padding(.vertical, 6).padding(.horizontal, 13)
+                            .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 18))
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
                 }
+                .padding(.horizontal, 16).padding(.bottom, 8)
+                .frame(minHeight: 64, alignment: .bottom)
                 Button { take(preview.view?.rotation?.videoRotationAngleForHorizonLevelCapture ?? 90) } label: {
                     ZStack {
                         Circle().stroke(.white, lineWidth: 3)
@@ -313,27 +334,59 @@ struct NativeCamera: View {
         switch engine.state {
         case .starting: ProgressView().tint(.white)
         case .live: EmptyView()
-        case .denied:
+        case .denied, .unavailable, .interrupted:
             VStack(spacing: 16) {
-                Text("カメラの使用が許可されていません。")
-                #if OBOTOK_APP
-                Button("設定を開く") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }.foregroundStyle(accent)
-                #else
-                Text("ロックを解除して、設定でカメラを許可してください。")
-                #endif
-            }.multilineTextAlignment(.center)
-        case .unavailable, .interrupted:
-            VStack(spacing: 14) {
-                #if targetEnvironment(simulator) && OBOTOK_APP
-                Image(systemName: "photo.on.rectangle").font(.system(size: 28))
-                Text("シミュレータでは右上のメニューから写真を取り込めます。").multilineTextAlignment(.center)
-                #else
-                Text("カメラを使えません")
-                Button("再接続") { engine.setActive(live) }.foregroundStyle(accent)
-                #endif
+                if typeSize.isAccessibilitySize {
+                    importButton
+                } else {
+                    Image(systemName: "camera.viewfinder").font(.system(size: 42)).accessibilityHidden(true)
+                }
+                cameraIssue
+                if !typeSize.isAccessibilitySize { importButton }
             }
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    @ViewBuilder private var cameraIssue: some View {
+        if engine.state == .denied {
+            #if OBOTOK_APP
+            Text("カメラの使用が許可されていません")
+            Button("設定を開く") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+            #else
+            Text("ロックを解除して、設定でカメラを許可してください。")
+            #endif
+        } else {
+            #if targetEnvironment(simulator) && OBOTOK_APP
+            Text(typeSize.isAccessibilitySize ? "撮影できません" : "シミュレータでは撮影できません")
+                .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+            #else
+            Text("カメラを使えません")
+            Button { engine.setActive(live) } label: {
+                Text("再接続").frame(minHeight: 44).contentShape(Rectangle())
+            }.foregroundStyle(accent)
+            #endif
+        }
+    }
+
+    @ViewBuilder private var importButton: some View {
+        if let photoImport {
+            Button(action: photoImport.action) {
+                ViewThatFits(in: .horizontal) {
+                    Label(photoImport.title, systemImage: "photo.on.rectangle")
+                    Text(photoImport.title)
+                    Text("写真を選ぶ")
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .frame(minHeight: 48)
+                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 24))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(photoImport.title)
+            .disabled(!live || busy || unsaved != nil)
         }
     }
 

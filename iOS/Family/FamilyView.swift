@@ -7,9 +7,10 @@ typealias FamilyImport = @MainActor (Data) async throws -> Void
 
 // Capture the page and its file URL together at tap time. A camera callback or
 // a change of the current page must not silently change the outgoing image.
-private struct FamilySelection: Identifiable {
+fileprivate struct FamilySelection: Identifiable {
     let id: UUID
     let file: URL
+    let position: String
 }
 
 private struct PreparedPhoto {
@@ -24,15 +25,19 @@ struct FamilyShareButton: View {
     let id: UUID
     var onPresentationChange: ((Bool) -> Void)? = nil
     let file: URL
+    let position: String
     @State private var choosing: FamilySelection? = nil
 
     var body: some View {
-        Button("この写真を共有", systemImage: "square.and.arrow.up") {
+        Button {
             onPresentationChange?(true)
-            choosing = FamilySelection(id: id, file: file)
+            choosing = FamilySelection(id: id, file: file, position: position)
+        } label: {
+            Label("この写真を共有", systemImage: "square.and.arrow.up")
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .sheet(item: $choosing, onDismiss: { onPresentationChange?(false) }) { selection in
-            FamilyView(store: store, id: selection.id, file: selection.file)
+            FamilyView(store: store, selection: selection)
                 .labelStyle(.automatic)
                 .foregroundStyle(.primary)
                 .font(.seed(.body))
@@ -45,8 +50,8 @@ struct FamilyShareButton: View {
 struct FamilyView: View {
     @ObservedObject var store: FamilyStore
     private let importPhoto: FamilyImport?
-    private let outgoing: UUID?
-    private let file: URL?
+    private let selection: FamilySelection?
+    private var outgoing: UUID? { selection?.id }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -56,7 +61,7 @@ struct FamilyView: View {
     @State private var retired: FamilyGroup?
     @State private var busy = false
     @State private var loading = false
-    @State private var failure: String?
+    @State private var failure: (message: String, retry: Bool)?
     @State private var operationFailure: String?
     @State private var postedTo: CKRecordZone.ID?
     @State private var export: UIImage?
@@ -68,15 +73,13 @@ struct FamilyView: View {
     init(store: FamilyStore, importPhoto: FamilyImport? = nil) {
         self.store = store
         self.importPhoto = importPhoto
-        outgoing = nil
-        file = nil
+        selection = nil
     }
 
-    fileprivate init(store: FamilyStore, id: UUID, file: URL) {
+    fileprivate init(store: FamilyStore, selection: FamilySelection) {
         self.store = store
         importPhoto = nil
-        outgoing = id
-        self.file = file
+        self.selection = selection
     }
 
     var body: some View {
@@ -88,8 +91,10 @@ struct FamilyView: View {
                 }
                 if let failure {
                     Section {
-                        Text(failure)
-                        Button("もう一度試す") { Task { await reload() } }
+                        Label(failure.message, systemImage: "icloud.slash")
+                        if failure.retry {
+                            Button("もう一度試す", systemImage: "arrow.clockwise") { Task { await reload() } }
+                        }
                     }
                 } else if loading && groups.isEmpty {
                     ProgressView("家族を確認中")
@@ -103,6 +108,7 @@ struct FamilyView: View {
                 }
                 if let operationFailure { Text(operationFailure).foregroundStyle(.red) }
             }
+            .listSectionSpacing(16)
             .font(.seed(.body))
             .disabled(busy)
             .overlay { if busy { ProgressView() } }
@@ -186,18 +192,24 @@ struct FamilyView: View {
                 ProgressView("写真を確認中")
             }
         } header: {
-            Text("この1枚だけを送ります")
+            if let position = selection?.position, !position.isEmpty { Text(position) }
+        } footer: {
+            Text("写真に写った名前や住所も相手に見えます。")
         }
     }
 
     private func preparePreview() async {
-        guard let outgoing, let file, prepared?.id != outgoing else { return }
+        guard let selection, prepared?.id != selection.id else { return }
+        let outgoing = selection.id
+        let file = selection.file
         previewFailed = false
         do {
             let image = try await FamilyImage.prepare { try Data(contentsOf: file) }
             guard !Task.isCancelled else { return }
-            guard let photo = UIImage(data: image.data), let thumbnail = UIImage(data: image.thumbnail)
-            else { throw FamilyIssue.image }
+            guard let photo = UIImage(data: image.data) else { throw FamilyIssue.image }
+            let preview = await photo.byPreparingThumbnail(ofSize: CGSize(width: 1080, height: 1080))
+            guard !Task.isCancelled else { return }
+            guard let thumbnail = preview ?? UIImage(data: image.thumbnail) else { throw FamilyIssue.image }
             prepared = PreparedPhoto(id: outgoing, image: image, photo: photo, thumbnail: thumbnail)
         } catch {
             if !Task.isCancelled { previewFailed = true }
@@ -262,7 +274,7 @@ struct FamilyView: View {
     private func householdLabel(_ group: FamilyGroup) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(group.name)
-            Text(group.status).font(.seed(.footnote)).foregroundStyle(.secondary)
+            Text(group.status).font(.seed(.footnote)).foregroundStyle(Color.supportingText)
         }
     }
 
@@ -307,7 +319,7 @@ struct FamilyView: View {
         } catch {
             guard request == revision, !Task.isCancelled else { return }
             groups = []
-            failure = FamilyIssue.explain(error)
+            failure = (FamilyIssue.explain(error), (error as? FamilyIssue) != .unavailable)
         }
     }
 }

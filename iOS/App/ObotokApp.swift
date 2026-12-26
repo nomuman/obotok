@@ -3,6 +3,10 @@ import VisionKit
 import SwiftUI
 import UserNotifications
 
+extension Color {
+    static let supportingText = Color(uiColor: .label).opacity(0.68)
+}
+
 extension Font {
     static func seed(_ style: TextStyle, weight: Weight = .regular) -> Font {
         let size: CGFloat
@@ -239,38 +243,56 @@ struct HomeView: View {
                              shotID = UUID()
                              shotTarget = adding
                              last = nil
-                         }, didFinish: { shooting = false }, persist: persist)
+                         }, didFinish: { shooting = false },
+                         photoImport: (importTitle, choosePhotos),
+                         accessory: cameraAccessory.disabled(importing).tint(.white), persist: persist)
             VStack(spacing: 0) {
                 header
                 Spacer()
-                if let adding, !shooting {
-                    Button("「\(store.record(adding)?.title ?? "写真")」に追加をやめる", systemImage: "xmark.circle.fill") {
-                        self.adding = nil
-                    }
-                    .lineLimit(1).padding(10).background(.black.opacity(0.82), in: Capsule())
-                    .padding(.horizontal).padding(.bottom, 40)
-                } else if !shooting, let id = last, let recent = store.record(id) {
-                    HStack(spacing: 22) {
-                        Button(recent.needsBack ? "裏面を撮る" : "ページ追加", systemImage: "plus.rectangle.on.rectangle") {
-                            addPage(to: id)
-                        }
-                        if let page = recent.pages.first(where: { $0.id == recentPageID }) {
-                            let url = ArchiveStore.fileURL(for: page)
-                            FamilyShareButton(store: family, id: page.id, onPresentationChange: { isOpen in
-                                familyPickerOpen = isOpen
-                                if !isOpen { toast = UUID() }
-                            }, file: url)
-                                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                        }
-                    }
-                    .font(.seed(.subheadline))
-                    .padding(.horizontal, 18).background(.black.opacity(0.82), in: Capsule())
-                    .padding(.bottom, 40)
-                }
                 footer
             }
             .disabled(shooting || importing)
             .tint(.white).foregroundStyle(.white)
+        }
+    }
+
+    @ViewBuilder private var cameraAccessory: some View {
+        if let adding, !shooting, let record = store.record(adding) {
+            HStack(spacing: 12) {
+                if let page = record.pages.first {
+                    PageThumbnail(page: page).frame(width: 36, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("追加先").font(.seed(.footnote)).foregroundStyle(.white.opacity(0.8))
+                    Text(record.title).font(.seed(.subheadline)).lineLimit(2).truncationMode(.middle)
+                }
+                .accessibilityElement(children: .combine)
+                Button { self.adding = nil } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 24))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("ページ追加をやめる")
+            }
+            .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 8)
+            .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
+        } else if !shooting, let id = last, let recent = store.record(id) {
+            HStack(spacing: 22) {
+                Button { addPage(to: id) } label: {
+                    Label(recent.needsBack ? "裏面を撮る" : "ページ追加", systemImage: "plus.rectangle.on.rectangle")
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                if let page = recent.pages.first(where: { $0.id == recentPageID }) {
+                    let url = ArchiveStore.fileURL(for: page)
+                    FamilyShareButton(store: family, id: page.id, onPresentationChange: { isOpen in
+                        familyPickerOpen = isOpen
+                        if !isOpen { toast = UUID() }
+                    }, file: url, position: recent.pagePosition(page))
+                        .labelStyle(.iconOnly)
+                }
+            }
+            .font(.seed(.subheadline))
+            .padding(.horizontal, 18).background(.black.opacity(0.82), in: Capsule())
         }
     }
 
@@ -289,15 +311,19 @@ struct HomeView: View {
         }.font(.system(size: 21)).padding(.horizontal, 12)
     }
 
+    private var importTitle: String { adding == nil ? "写真を取り込む" : "写真をページとして追加" }
+
+    private func choosePhotos() {
+        importTarget = adding
+        picker = true
+    }
+
     @ViewBuilder private var actions: some View {
         if VNDocumentCameraViewController.isSupported {
             Button("書類をスキャン", systemImage: "doc.viewfinder") { scanning = true }
                 .disabled(importing)
         }
-        Button(adding == nil ? "写真を取り込む" : "写真をページとして追加", systemImage: "photo.on.rectangle") {
-            importTarget = adding
-            picker = true
-        }
+        Button(importTitle, systemImage: "photo.on.rectangle", action: choosePhotos)
         if screen == .capture {
             Button("期限を見る", systemImage: "calendar") { show(.due) }
         } else {
@@ -315,21 +341,28 @@ struct HomeView: View {
     private var footer: some View {
         HStack {
             Button { show(.archive) } label: {
-                if let newest = shownThumbnail {
-                    PageThumbnail(page: newest)
-                        .frame(width: 47, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.75)))
-                        .frame(width: 64, height: 70)
-                } else {
-                    Image(systemName: "rectangle.stack").font(.system(size: 25)).frame(width: 64, height: 70)
-                }
+                VStack(spacing: 6) {
+                    if let newest = shownThumbnail {
+                        PageThumbnail(page: newest)
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.75)))
+                    } else {
+                        Image(systemName: "rectangle.stack").font(.system(size: 25)).frame(height: 44)
+                    }
+                    Text("一覧")
+                }.frame(width: 72, height: 78).contentShape(Rectangle())
             }.accessibilityLabel("撮ったもの").accessibilityIdentifier("archive")
             Spacer()
             Button { show(.search) } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .medium)).frame(width: 64, height: 70)
+                VStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .medium)).frame(height: 44)
+                    Text("探す")
+                }.frame(width: 72, height: 78).contentShape(Rectangle())
             }.accessibilityLabel("探す").accessibilityIdentifier("search")
-        }.padding(.horizontal, 22).frame(height: 78).padding(.bottom, 18)
+        }
+        .font(.seed(.footnote)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 16).padding(.bottom, 18)
     }
 
     private func updateWidget() {

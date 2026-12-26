@@ -3,6 +3,19 @@ import Combine
 import UIKit
 import UserNotifications
 
+enum ReminderIssue {
+    case notAllowed, unconfirmed, limit(Int)
+
+    var message: String {
+        switch self {
+        case .notAllowed: return ArchiveError.permissions.localizedDescription
+        case .unconfirmed: return "一部の通知を予約できませんでした。記録を開いてもう一度予約してください。"
+        case .limit(0): return ArchiveError.full.localizedDescription
+        case .limit(let count): return "次の通知を近い順に\(count)件まで予約します。残りはアプリを開くと順に予約します。"
+        }
+    }
+}
+
 @MainActor
 final class ArchiveStore: ObservableObject {
     @Published private(set) var records: [CaptureRecord] = []
@@ -10,7 +23,7 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var ready = false
     @Published private(set) var settingsRecovered = false
     @Published private(set) var scheduled: Set<UUID> = []
-    @Published private(set) var schedulingIssue: String?
+    @Published private(set) var schedulingIssue: ReminderIssue?
     @Published var errorMessage: String?
     private var version = 0
     private var searchIndex = [UUID: String]()
@@ -60,8 +73,8 @@ final class ArchiveStore: ObservableObject {
 
     func record(_ id: UUID) -> CaptureRecord? { records.first { $0.id == id } }
     func data(for page: CapturePage) async throws -> Data { try await disk.data(page) }
-    func thumbnail(for page: CapturePage) async -> UIImage? {
-        await PageReader.thumbnail(Self.fileURL(for: page))
+    func thumbnail(for page: CapturePage, pixels: Int = 420) async -> UIImage? {
+        await PageReader.thumbnail(Self.fileURL(for: page), pixels: pixels)
     }
 
     func search(_ query: String) -> [CaptureRecord] {
@@ -85,7 +98,15 @@ final class ArchiveStore: ObservableObject {
             do { try await alarms.authorize() }
             catch { errorMessage = error.localizedDescription; return }
         }
+        let sameTime = date != nil && record(id)?.reminder == date
         await edit(id, .reminder(date, remember: remember))
+        if sameTime { retryReminder(for: id) }
+    }
+
+    func retryReminder(for id: UUID) {
+        guard case .unconfirmed = schedulingIssue, !scheduled.contains(id),
+              let time = record(id)?.reminder, time > Date() else { return }
+        alarms.refresh(alarmReport)
     }
 
     func setAutoReminders(_ enabled: Bool) async {
@@ -106,6 +127,13 @@ final class ArchiveStore: ObservableObject {
         }
     }
 
+    private var alarmReport: LocalAlarms.Report {
+        { [weak self] ids, issue in
+            self?.scheduled = ids
+            self?.schedulingIssue = issue
+        }
+    }
+
     // A slower caller may resume with a snapshot superseded by another write.
     private func apply(_ state: ArchiveSnapshot, refresh: Bool = false) {
         guard state.version > version || (refresh && state.version == version) else { return }
@@ -115,10 +143,7 @@ final class ArchiveStore: ObservableObject {
         autoReminders = state.options.autoSince != nil
         settingsRecovered = state.settingsRecovered
         ready = true
-        alarms.reconcile(records, unavailable: state.unavailable, force: refresh) { [weak self] ids, issue in
-            self?.scheduled = ids
-            self?.schedulingIssue = issue
-        }
+        alarms.reconcile(records, unavailable: state.unavailable, force: refresh, report: alarmReport)
         if !reading && records.contains(where: \.isProcessing) {
             reading = true
             Task { await drain() }
@@ -151,7 +176,7 @@ private final class LocalAlarms {
     private var wake: Task<Void, Never>?
     private let prefix = "obotok."
     private let capacity = 60
-    typealias Report = @MainActor (Set<UUID>, String?) -> Void
+    typealias Report = @MainActor (Set<UUID>, ReminderIssue?) -> Void
 
     func authorize() async throws {
         guard try await center.requestAuthorization(options: [.alert, .sound]) else {
@@ -186,7 +211,7 @@ private final class LocalAlarms {
         refresh(report)
     }
 
-    private func refresh(_ report: @escaping Report) {
+    func refresh(_ report: @escaping Report) {
         wake?.cancel()
         revision += 1
         report(verified, nil)
@@ -243,7 +268,7 @@ private final class LocalAlarms {
         if !unused.isEmpty { center.removePendingNotificationRequests(withIdentifiers: unused) }
         guard !wanted.isEmpty else {
             verified = []
-            report([], ordered.isEmpty ? nil : ArchiveError.full.localizedDescription)
+            report([], ordered.isEmpty ? nil : .limit(0))
             return
         }
         let settings = await center.notificationSettings()
@@ -252,7 +277,7 @@ private final class LocalAlarms {
             let ids = ours.map(\.identifier)
             if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
             verified = []
-            report([], ArchiveError.permissions.localizedDescription)
+            report([], .notAllowed)
             return
         }
 
@@ -293,9 +318,9 @@ private final class LocalAlarms {
         verified = valid
         let remaining = wanted.values.filter { $0 > Date() }.count
         if valid.count < remaining {
-            report(valid, "一部の通知を予約できませんでした。通知の日時をもう一度設定してください。")
+            report(valid, .unconfirmed)
         } else if ordered.count > available {
-            report(valid, "次の通知を近い順に\(available)件まで予約します。残りはアプリを開くと順に予約します。")
+            report(valid, .limit(available))
         } else {
             report(valid, nil)
         }

@@ -9,7 +9,7 @@ import SwiftUI
 struct ObotokLockedCamera: LockedCameraCaptureExtension {
     var body: some LockedCameraCaptureExtensionScene {
         LockedCameraCaptureUIScene { session in
-            NativeCamera(enabled: true) { data in
+            NativeCamera(enabled: true, accessory: EmptyView()) { data in
                 let directory = session.sessionContentURL
                 let milliseconds = Int64(Date().timeIntervalSince1970 * 1_000)
                 let name = "\(milliseconds)-\(UUID().uuidString).capture"

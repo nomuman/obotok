@@ -32,6 +32,7 @@ private enum Shelf: String, CaseIterable {
 private struct RecordLink: Hashable {
     let id: UUID
     let page: UUID?
+    var query = ""
 }
 
 struct ArchiveView<Actions: View>: View {
@@ -46,57 +47,52 @@ struct ArchiveView<Actions: View>: View {
     @State private var category: CaptureCategory?
     @State private var started = false
     @FocusState private var typing: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var visible: [CaptureRecord] {
-        let input = store.search(query).filter { category == nil || category == $0.category }
-        switch shelf {
-        case .all: return input
-        case .pinned: return input.filter(\.isPinned)
-        case .finished: return input.filter(\.isCompleted)
-        case .due:
-            return input.filter { !$0.isCompleted && $0.nextDate != nil }
-                .sorted { ($0.nextDate ?? .distantFuture) < ($1.nextDate ?? .distantFuture) }
+    private var filtered: [CaptureRecord] {
+        store.search(query).filter { record in
+            guard category == nil || category == record.category else { return false }
+            switch shelf {
+            case .pinned: return record.isPinned
+            case .finished: return record.isCompleted
+            case .all, .due: return true
+            }
         }
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            let results = visible
             List {
-                Picker("表示", selection: $shelf) {
-                    ForEach(Shelf.allCases, id: \.self) { shelf in Text(shelf.rawValue).tag(shelf) }
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
-                .listRowInsets(.init(top: 4, leading: 14, bottom: 10, trailing: 14))
-                if let category {
-                    Button("\(category.label) の絞り込みを解除", systemImage: "xmark.circle") { self.category = nil }
-                        .font(.seed(.subheadline))
-                }
-                if !store.ready && store.errorMessage == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if results.isEmpty {
+                if !store.ready {
+                    ProgressView("読み込み中").frame(maxWidth: .infinity)
+                } else if store.records.isEmpty {
                     empty.listRowSeparator(.hidden)
-                }
-                ForEach(results) { record in
-                    CaptureRow(record: record, query: query)
-                        .swipeActions(edge: .leading) {
-                            Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
-                                Task { await store.togglePin(record.id) }
-                            }.tint(Color("Ink"))
-                        }
+                } else {
+                    filters
+                    let results = filtered
+                    if shelf == .due {
+                        dates(DeadlineList(results, now: .now, calendar: ArchiveText.calendar))
+                    } else if results.isEmpty {
+                        empty.listRowSeparator(.hidden)
+                    } else {
+                        rows(results)
+                    }
                 }
             }
             .listStyle(.plain)
-            .navigationTitle(shelf == .due ? "期限" : "撮ったもの")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "書類の言葉、型番、呼び名")
+            .navigationTitle("撮ったもの")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "写真の文字・型番・呼び名")
             .searchFocused($typing)
             .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("撮る", systemImage: "camera", action: capture)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !typing && query.isEmpty && store.ready && !store.records.isEmpty {
+                    captureButton.padding(.vertical, 12)
+                        .frame(maxWidth: .infinity)
+                        .background(.bar)
                 }
+            }
+            .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("種類", systemImage: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") {
                         Picker("種類", selection: $category) {
@@ -112,7 +108,7 @@ struct ArchiveView<Actions: View>: View {
                 }
             }
             .navigationDestination(for: RecordLink.self) { link in
-                DetailView(id: link.id, page: link.page, addPage: addPage)
+                DetailView(id: link.id, page: link.page, query: link.query, addPage: addPage)
             }
             .task {
                 guard !started else { return }
@@ -127,79 +123,219 @@ struct ArchiveView<Actions: View>: View {
         }
     }
 
+    private var captureButton: some View {
+        Button(action: capture) {
+            Label("撮る", systemImage: "camera.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.seed(.headline, weight: .semibold))
+                .padding(.horizontal, 32)
+                .padding(.vertical, 12)
+                .frame(minHeight: 52)
+                .foregroundStyle(Color(red: 0.04, green: 0.18, blue: 0.16))
+                .background(Color.shutter, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var filters: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                Picker("表示", selection: $shelf) {
+                    ForEach(Shelf.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.menu).labelsHidden()
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(Shelf.allCases, id: \.self) { item in
+                        let active = item == shelf
+                        Button { shelf = item } label: {
+                            Text(item.rawValue)
+                                .font(.seed(.subheadline, weight: active ? .semibold : .regular))
+                                .foregroundStyle(active ? Color("Ink") : .supportingText)
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                                .overlay(alignment: .bottom) {
+                                    if active { Capsule().fill(Color("Ink")).frame(height: 3) }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                    }
+                }
+                .background(alignment: .bottom) {
+                    Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5)
+                }
+            }
+        }
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        if let category {
+            Button("\(category.label)の絞り込みを解除", systemImage: "xmark.circle") { self.category = nil }
+                .font(.seed(.subheadline))
+        }
+    }
+
+    @ViewBuilder private func dates(_ list: DeadlineList) -> some View {
+        if list.isEmpty {
+            empty.listRowSeparator(.hidden)
+        } else {
+            if !list.upcoming.isEmpty {
+                Section { rows(list.upcoming, context: .deadlines) } header: {
+                    Text("今日からの期限と通知").foregroundStyle(Color.supportingText)
+                }
+            }
+            if !list.review.isEmpty {
+                Section { rows(list.review, context: .review) } header: {
+                    Text("写真で確認").foregroundStyle(Color.supportingText)
+                }
+            }
+            if !list.past.isEmpty {
+                Section { rows(list.past, context: .deadlines) } header: {
+                    Text("過ぎた日付").foregroundStyle(Color.supportingText)
+                }
+            }
+        }
+    }
+
+    private func rows(_ records: [CaptureRecord], context: RowContext = .library) -> some View {
+        ForEach(records) { record in
+            CaptureRow(record: record, query: query, context: context)
+                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                .swipeActions(edge: .leading) {
+                    Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
+                        Task { await store.togglePin(record.id) }
+                    }.tint(Color("Ink"))
+                }
+        }
+    }
+
     @ViewBuilder private var empty: some View {
-        if !query.isEmpty || category != nil {
-            ContentUnavailableView("見つかりませんでした", systemImage: "magnifyingglass",
-                                   description: Text("言葉を短くするか、絞り込みを変えてみてください。"))
-        } else if shelf == .all {
+        if store.records.isEmpty {
             ContentUnavailableView {
-                Label("最初の一枚を撮る", systemImage: "camera")
+                Label("まだ写真がありません", systemImage: "photo.on.rectangle")
             } description: {
-                Text("ここにだけ保存されます。")
+                Text("写真はこの端末に保存します。")
+                    .foregroundStyle(Color.supportingText)
+            } actions: { captureButton }
+        } else if !query.isEmpty || category != nil {
+            ContentUnavailableView {
+                Label("見つかりませんでした", systemImage: "magnifyingglass")
             } actions: {
-                Button("カメラを開く", action: capture)
+                if shelf != .all || category != nil {
+                    Button("すべての写真から探す") { category = nil; shelf = .all }
+                        .buttonStyle(.bordered).tint(Color("Ink"))
+                } else {
+                    Button("検索をやり直す") { query = ""; typing = true }
+                        .buttonStyle(.bordered).tint(Color("Ink"))
+                }
             }
         } else {
-            ContentUnavailableView(shelf == .due ? "期限や通知はありません" : "\(shelf.rawValue)の写真はありません",
-                                   systemImage: shelf == .due ? "calendar" : "tray")
+            let title = switch shelf {
+            case .due: "期限や通知はありません"
+            case .pinned: "ピン留めした写真はありません"
+            case .finished: "完了した記録はありません"
+            case .all: "写真はありません"
+            }
+            ContentUnavailableView {
+                Label(title, systemImage: shelf == .due ? "calendar" : "tray")
+            } actions: {
+                Button("すべての写真を見る") { shelf = .all }
+                    .buttonStyle(.bordered).tint(Color("Ink"))
+            }
         }
     }
 }
 
-extension CaptureRecord {
-    var nextDate: Date? { reminder ?? deadlineCandidate?.date }
-}
+private enum RowContext { case library, deadlines, review }
 
 private struct CaptureRow: View {
     @EnvironmentObject private var store: ArchiveStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     let record: CaptureRecord
     let query: String
+    let context: RowContext
 
     var body: some View {
         let match = record.matchingPage(for: query)
-        NavigationLink(value: RecordLink(id: record.id, page: match?.page.id)) {
-            content(page: match?.page ?? record.pages.first, excerpt: match?.line)
+        let reference = record.deadlineReference
+        let target = match?.page ?? (context == .library ? nil : reference?.page)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+        NavigationLink(value: RecordLink(id: record.id, page: target?.id, query: query)) {
+            layout {
+                if let page = target ?? record.pages.first {
+                    PageThumbnail(page: page)
+                        .frame(width: 80, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(record.title)
+                        .font(.seed(.body, weight: .semibold))
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    if let excerpt = match?.line, excerpt != record.title {
+                        Text(excerpt).font(.seed(.subheadline)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    }
+                    status(source: reference?.date.source, excerpt: match?.line).font(.seed(.footnote))
+                    metadata(target).font(.seed(.footnote)).foregroundStyle(Color.supportingText)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
-    private func content(page: CapturePage?, excerpt: String?) -> some View {
-        HStack(alignment: .center, spacing: 15) {
-            if let page {
-                PageThumbnail(page: page).frame(width: 65, height: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    if record.isPinned { Image(systemName: "pin.fill").accessibilityLabel("ピン留め") }
-                    if record.isCompleted { Image(systemName: "checkmark.circle.fill").accessibilityLabel("完了") }
-                    Text(record.category.label)
-                    Text(record.createdAt, format: .dateTime.year().month().day())
-                    if record.pages.count > 1 { Text("\(record.pages.count)枚") }
-                }.font(.seed(.caption)).foregroundStyle(.secondary)
-                Text(record.title).font(.seed(.body, weight: .medium)).lineLimit(2)
-                if let excerpt {
-                    Text(excerpt).font(.seed(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
-                }
-                if record.superseded == true {
-                    Text("変更のお知らせがあります").font(.seed(.footnote)).foregroundStyle(.secondary)
-                }
-                if !record.isCompleted, let due = record.deadlineCandidate {
-                    Text("\(due.label)の候補　\(due.date.formatted(.dateTime.month().day()))")
-                        .font(.seed(.footnote)).foregroundStyle(Color("Ink"))
-                }
-                if let alarm = record.reminder {
-                    let confirmed = store.scheduled.contains(record.id)
-                    let prefix = alarm <= Date() ? "通知時刻を経過" : (confirmed ? "通知" : "予約未確認")
-                    Label("\(prefix)　\(alarm.formatted(.dateTime.month().day().hour().minute()))",
-                          systemImage: confirmed ? "bell" : "clock")
-                        .foregroundStyle(.secondary).font(.seed(.footnote))
-                } else if record.needsBack {
-                    Text("裏面に続きがありそうです").font(.seed(.footnote)).foregroundStyle(.secondary)
+    @ViewBuilder private func status(source: String?, excerpt: String?) -> some View {
+        if record.superseded == true {
+            Label("変更のお知らせあり", systemImage: "exclamationmark.triangle")
+        } else if record.needsBack {
+            Label("裏面を確認", systemImage: "doc.on.doc")
+        } else if !record.isCompleted {
+            if let date = record.widgetDeadline, let due = record.deadlineCandidate {
+                Label {
+                    Text("\(due.label)の候補　\(date, format: .dateTime.year().month().day())")
+                } icon: { Image(systemName: "calendar") }
+                .foregroundStyle(Color("Ink"))
+            } else if !record.isProcessing, let source, context != .library || record.deadlineCandidate != nil {
+                if source != record.title && source != excerpt {
+                    Text(context == .review ? source : "要確認　\(source)")
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                } else if context != .review {
+                    Text("日付は写真で確認")
                 }
             }
         }
-        .padding(.vertical, 5)
-        .accessibilityElement(children: .combine)
+        if let alarm = record.reminder {
+            let confirmed = store.scheduled.contains(record.id)
+            let prefix = alarm <= Date() ? "通知時刻を経過" : (confirmed ? "通知" : "予約未確認")
+            Label {
+                Text("\(prefix)　\(alarm, format: .dateTime.year().month().day().hour().minute())")
+            } icon: { Image(systemName: confirmed ? "bell" : "clock") }
+        }
+    }
+
+    private func metadata(_ target: CapturePage?) -> some View {
+        var parts = [record.category.label]
+        if context == .library && (target == nil || record.pages.count == 1) {
+            let style = Date.FormatStyle.dateTime.locale(Locale(identifier: "ja_JP")).month().day()
+            let thisYear = ArchiveText.calendar.isDate(record.createdAt, equalTo: .now, toGranularity: .year)
+            let date = record.createdAt.formatted(thisYear ? style : style.year())
+            parts.append("\(date)に記録")
+        } else if context == .review && record.dates.count > 1 {
+            parts.append("日付\(record.dates.count)件")
+        }
+        if record.pages.count > 1 {
+            if let target {
+                parts.append(record.pagePosition(target))
+            } else { parts.append("\(record.pages.count)枚") }
+        }
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if record.isPinned { Image(systemName: "pin.fill").accessibilityLabel("ピン留め") }
+            if record.isCompleted { Image(systemName: "checkmark.circle.fill").accessibilityLabel("完了") }
+            Text(parts.joined(separator: typeSize.isAccessibilitySize ? "\n" : "  ·  "))
+        }
     }
 }
 
@@ -230,25 +366,28 @@ struct SettingsView: View {
                             }
                         }
                     )).disabled(working)
-                    if let issue = store.schedulingIssue {
-                        Text(issue).font(.seed(.footnote)).foregroundStyle(.secondary)
-                    }
                     if denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                         Link("通知がオフです。設定を開く", destination: url)
+                    } else if let issue = store.schedulingIssue {
+                        Text(issue.message).font(.seed(.footnote)).foregroundStyle(Color.supportingText)
                     }
                 } header: { Text("これから撮る写真") }
                 footer: {
-                    Text("年と期限がはっきり読めた一部の写真だけに通知を設定します。日付は原文でも確かめてください。オフにすると自動の通知を取り消します。")
+                    Text("年と期限がはっきり読めた写真が対象です。日付は写真でも確認してください。オフにすると自動の通知を取り消します。")
                 }
-                Section("すぐに撮る") {
-                    Text("ロック画面やコントロールセンターの編集で「Obotok で撮る」を追加できます。")
-                    Text("カメラを開いたまま、音量ボタンでも撮影できます。")
-                    Text("他のアプリの共有シートからも写真を取り込めます。")
-                }
-                Section("保存先") {
+                Section("保存と復元") {
                     RestoreButton()
-                    Text("撮った写真はこの端末のObotok内に保存します。端末のバックアップ対象外です。アプリを削除すると記録も消えます。")
-                    Text("家族に送った写真は別のコピーです。元の写真を削除しても、共有は続きます。")
+                    Text("写真はこの端末のObotokに保存します。端末のバックアップには含まれず、アプリの削除で消えます。")
+                        .font(.seed(.subheadline))
+                    Text("家族に送ったコピーは、元の写真を消しても共有されます。")
+                        .font(.seed(.subheadline))
+                }
+                Section {
+                    DisclosureGroup("撮影と取り込みのヒント") {
+                        Text("音量ボタンでも撮影できます。")
+                        Text("ロック画面やコントロールセンターに「Obotok で撮る」を追加できます。")
+                        Text("他のアプリの共有シートからも写真を取り込めます。")
+                    }
                 }
                 Section("このアプリについて") {
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
