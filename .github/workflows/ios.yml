@@ -1,0 +1,29 @@
+name: iOS
+on:
+  push:
+    paths:
+      - 'iOS/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'iOS/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
+      - if: hashFiles('iOS/Package.swift') != ''
+        run: swift test --package-path iOS
+      - if: hashFiles('iOS/Obotok.xcodeproj/project.pbxproj') != ''
+        run: |
+          set -o pipefail
+          xcodebuild -project iOS/Obotok.xcodeproj -scheme Obotok -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/ios.log"
