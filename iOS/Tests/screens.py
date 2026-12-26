@@ -34,16 +34,28 @@ def visible_content(bmp, view):
     return sum(values) > len(values) * 130 and sum(v < 145 for v in values) > 24
 
 
+def matches_archive(pixels, archive):
+    if not archive or len(pixels) != len(archive):
+        return False
+    return sum(abs(a - b) for a, b in zip(pixels, archive)) < len(archive) * 0.01
+
+
 def collect(phone, bundle, record, output):
+    routes = ("archive", "record/" + record, "search", "due", "family", "capture", None) if record else (None,)
     images = {}
+    archive = None
     with tempfile.TemporaryDirectory() as temp:
         frame = pathlib.Path(temp) / "frame.png"
         sample = pathlib.Path(temp) / "sample.bmp"
-        for route in ("archive", "record/" + record, "search", "due", "family", "capture"):
-            view = route.split("/")[0]
+        for route in routes:
+            view = route.split("/")[0] if route else ("home" if record else "empty")
+            env = os.environ.copy()
+            env.pop("SIMCTL_CHILD_OBOTOK_TEST_ENTRY", None)
+            if route:
+                env["SIMCTL_CHILD_OBOTOK_TEST_ENTRY"] = route
             subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", phone, bundle,
                             "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"],
-                           env=dict(os.environ, SIMCTL_CHILD_OBOTOK_TEST_ENTRY=route), check=True)
+                           env=env, check=True)
             for attempt in range(6):
                 time.sleep(8 if attempt == 0 else 4)
                 subprocess.run(["xcrun", "simctl", "io", phone, "screenshot", str(frame)], check=True)
@@ -52,15 +64,23 @@ def collect(phone, bundle, record, output):
                 data = sample.read_bytes()
                 offset = struct.unpack_from("<I", data, 10)[0]
                 size = len(data) - offset
-                key = hashlib.sha256(data[offset + size // 9:offset + size * 8 // 9]).digest()
+                pixels = data[offset + size // 9:offset + size * 8 // 9]
+                key = hashlib.sha256(pixels).digest()
                 (pathlib.Path(output) / (view + ".png")).write_bytes(frame.read_bytes())
-                if key not in images and visible_content(data, view):
+                if view == "home":
+                    if matches_archive(pixels, archive):
+                        break
+                elif key not in images and visible_content(data, "capture" if view == "empty" else view):
+                    if view == "archive":
+                        archive = pixels
                     images[key] = view
                     break
                 print(f"Waiting for {view} to finish rendering", flush=True)
             else:
-                raise RuntimeError(f"{view} did not render a distinct screen with visible content")
-    print("Six distinct screens captured")
+                if view == "home":
+                    raise RuntimeError("Normal launch with a saved document did not match the archive")
+                raise RuntimeError(f"{view} did not render the expected content")
+    print("Six routes and normal archive launch verified" if record else "Empty launch opened the camera")
 
 
 if __name__ == "__main__":

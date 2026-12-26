@@ -2,15 +2,38 @@ import XCTest
 
 final class ReminderProbe: XCTestCase {
     @MainActor
+    func testDocumentHome() {
+        continueAfterFailure = false
+        let app = launch(entry: nil)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["capture"].exists)
+        row.tap()
+        XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
+        app.activate()
+        XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["撮る"].tap()
+        XCTAssertTrue(app.buttons["capture"].waitForExistence(timeout: 5))
+        app.buttons["archive"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.terminate()
+    }
+
+    @MainActor
     func testAllowNotifications() {
         continueAfterFailure = false
-        let app = launch()
+        let app = launch(entry: nil)
         app.buttons["取り込みと設定"].tap()
         app.buttons["設定"].tap()
-        app.switches["期限の前に知らせる"].firstMatch.tap()
+        let toggle = app.switches["期限の前に知らせる"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["許可", "Allow"])).firstMatch
-        XCTAssertTrue(allow.waitForExistence(timeout: 12))
+        XCTAssertTrue(allow.waitForExistence(timeout: 30))
         allow.tap()
         app.terminate()
     }
@@ -22,12 +45,12 @@ final class ReminderProbe: XCTestCase {
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                    "通知から開くテスト", "通知　")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "The test reminder was never scheduled")
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "The test reminder was never scheduled")
         XCUIDevice.shared.press(.home)
         let banner = system.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "撮っておいたものを確認する時間です")
         ).firstMatch
-        if !banner.waitForExistence(timeout: 60) {
+        if !banner.waitForExistence(timeout: 100) {
             let start = system.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.012))
             let end = system.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8))
             start.press(forDuration: 0.1, thenDragTo: end)
@@ -44,7 +67,7 @@ final class ReminderProbe: XCTestCase {
     }
 
     @MainActor
-    private func launch(entry: String = "capture") -> XCUIApplication {
+    private func launch(entry: String?) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "jp.nomuman.obotok")
         app.launchEnvironment["OBOTOK_TEST_ENTRY"] = entry
         app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]

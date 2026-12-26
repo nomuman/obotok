@@ -36,13 +36,14 @@ Dir.mktmpdir('ObotokReminder') do |dir|
            '-configuration', 'Debug', '-derivedDataPath', File.join(dir, 'build'),
            '-destination', "id=#{phone}", '-parallel-testing-enabled', 'NO']
   system(*build, 'build-for-testing', exception: true)
-  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
+  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome",
+         "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
   prepared = false
   Open3.popen2e(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testOpenDeliveredReminder") do |_, log, task|
     log.each_line do |line|
       puts line
       next if prepared || !line.match?(/Running tests\.\.\.|Test Suite '.*' started/)
-      sample['reminder'] = Time.now.to_i - Time.utc(2001, 1, 1).to_i + 35
+      sample['reminder'] = Time.now.to_i - Time.utc(2001, 1, 1).to_i + 75
       File.write(manifest + '.tmp', JSON.generate(sample))
       File.rename(manifest + '.tmp', manifest)
       prepared = true

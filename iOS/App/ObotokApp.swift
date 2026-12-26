@@ -47,7 +47,7 @@ struct ObotokApp: App {
 
     var body: some Scene {
         WindowGroup {
-            CameraHome()
+            HomeView()
                 .environmentObject(store)
                 .environmentObject(family)
                 .font(.seed(.body))
@@ -75,26 +75,22 @@ private final class ReminderOpener: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-enum Destination: Identifiable, Equatable {
-    case archive, search, due, family, preferences, detail(UUID, page: UUID? = nil)
-    var id: String {
-        switch self {
-        case .archive: return "archive"
-        case .search: return "search"
-        case .due: return "due"
-        case .family: return "family"
-        case .preferences: return "preferences"
-        case .detail(let id, _): return id.uuidString
-        }
-    }
+enum Destination: Equatable {
+    case capture, archive, search, due, detail(UUID, page: UUID? = nil)
 }
 
-struct CameraHome: View {
+private enum HomeSheet: String, Identifiable {
+    case family, preferences
+    var id: String { rawValue }
+}
+
+struct HomeView: View {
     @EnvironmentObject private var store: ArchiveStore
     @EnvironmentObject private var family: FamilyStore
     @Environment(\.scenePhase) private var scene
     @State private var screen: Destination?
-    @State private var pendingScreen: Destination?
+    @State private var archiveID = UUID()
+    @State private var sheet: HomeSheet?
     @State private var deferredEntry: URL?
     @State private var picker = false
     @State private var scanning = false
@@ -113,11 +109,131 @@ struct CameraHome: View {
     private var importing: Bool { importTask != nil }
     @State private var activeInbox = false
     @State private var error: String?
-    @State private var readyForCamera = false
+    @State private var loadFailed = false
 
     var body: some View {
         ZStack {
-            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && !scanning && !importing && error == nil,
+            if let screen {
+                if screen == .capture {
+                    camera
+                } else {
+                    ArchiveView(initial: screen, addPage: addPage, capture: { show(.capture) }) {
+                        actions
+                    }
+                    .id(archiveID)
+                    .disabled(importing)
+                }
+            } else if loadFailed {
+                ContentUnavailableView {
+                    Label("記録を開けません", systemImage: "doc")
+                } actions: {
+                    Button("再読み込み") { loadFailed = false }
+                }
+            } else {
+                ProgressView("読み込み中")
+            }
+            if importing {
+                VStack(spacing: 16) {
+                    ProgressView(importProgress).tint(.white)
+                    Button("取り込みを止める") { importTask?.cancel() }
+                        .buttonStyle(.bordered)
+                }
+                .padding(22)
+                .foregroundStyle(.white)
+                .tint(.white)
+                .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
+            }
+            if scene != .active {
+                Color.black.ignoresSafeArea().accessibilityHidden(true)
+            }
+        }
+        .onChange(of: scene) { _, phase in
+            if phase == .background && !scanning && !picker && !importing { adding = nil }
+            if phase == .background { loadFailed = false }
+        }
+        .onOpenURL(perform: route)
+        .onChange(of: shooting || familyPickerOpen || picker || scanning || importing) { _, busy in
+            guard !busy, let url = deferredEntry else { return }
+            deferredEntry = nil
+            route(url)
+        }
+        .onChange(of: store.records) { _, _ in updateWidget() }
+        .onReceive(NotificationCenter.default.publisher(for: .obotokRoute)) { _ in consumeIntent() }
+        .onChange(of: family.presentFamily, initial: true) { _, value in
+            if value { family.presentFamily = false; ObotokEntry.request("family") }
+        }
+        .sheet(item: $sheet) { sheet in
+            Group {
+                switch sheet {
+                case .family:
+                    FamilyView(store: family, importPhoto: { data in
+                        _ = try await store.capture(data)
+                    })
+                case .preferences: SettingsView()
+                }
+            }
+            .foregroundStyle(.primary)
+            .font(.seed(.body))
+            .tint(Color("Ink"))
+            .privacyCover()
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            PaperScanner(store: store, destination: adding) { id in
+                scanning = false
+                if let id {
+                    if screen != .capture { show(.archive); return }
+                    adding = nil
+                    recentPageID = store.record(id)?.pages.last?.id
+                    last = id
+                    toast = UUID()
+                }
+            }
+            .interactiveDismissDisabled()
+            .privacyCover()
+        }
+        .photosPicker(isPresented: $picker, selection: $imports, maxSelectionCount: 10,
+                      selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
+        .onChange(of: imports) { _, batch in
+            guard !batch.isEmpty else { return }
+            imports = []
+            let target = importTarget
+            importTarget = nil
+            importProgress = "写真を取り込んでいます"
+            importTask = Task { await ingest(batch, target: target) }
+        }
+        .onChange(of: store.errorMessage) { _, message in
+            if let message, sheet == nil { error = message; store.errorMessage = nil }
+        }
+        .alert("確認してください", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("閉じる") { error = nil }
+        } message: { Text(error ?? "") }
+        .task(id: toast) {
+            try? await Task.sleep(for: .seconds(7))
+            if !Task.isCancelled && !familyPickerOpen { last = nil }
+        }
+        .task(id: scene == .active && !loadFailed) {
+            guard scene == .active, !loadFailed else { return }
+            consumeIntent()
+            await store.start()
+            guard !Task.isCancelled else { return }
+            guard store.ready else {
+                loadFailed = screen == nil
+                return
+            }
+            if screen == nil && !store.records.isEmpty { screen = .archive }
+            updateWidget()
+            await drainInbox()
+            guard !Task.isCancelled else { return }
+            if screen == nil { screen = store.records.isEmpty ? .capture : .archive }
+            await LockedIntake.observe(store: { data, id, date in
+                _ = try await store.capture(data, sourceID: id, capturedAt: date)
+            }, onFailure: { error = $0 })
+        }
+    }
+
+    private var camera: some View {
+        ZStack {
+            NativeCamera(enabled: sheet == nil && !familyPickerOpen && !picker && !scanning && !importing && error == nil,
                          willCapture: {
                              shooting = true
                              shotID = UUID()
@@ -155,98 +271,6 @@ struct CameraHome: View {
             }
             .disabled(shooting || importing)
             .tint(.white).foregroundStyle(.white)
-            if importing {
-                VStack(spacing: 16) {
-                    ProgressView(importProgress).tint(.white)
-                    Button("取り込みを止める") { importTask?.cancel() }
-                        .buttonStyle(.bordered)
-                }
-                .padding(22)
-                .foregroundStyle(.white)
-                .tint(.white)
-                .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
-            }
-            if scene != .active {
-                Color.black.ignoresSafeArea().accessibilityHidden(true)
-            }
-        }
-        .onChange(of: scene) { _, phase in
-            if phase == .background && !scanning && !picker && !importing { adding = nil }
-        }
-        .onOpenURL(perform: route)
-        .onChange(of: shooting || familyPickerOpen || picker || scanning || importing) { _, busy in
-            guard !busy, let url = deferredEntry else { return }
-            deferredEntry = nil
-            route(url)
-        }
-        .onChange(of: store.records) { _, _ in updateWidget() }
-        .onReceive(NotificationCenter.default.publisher(for: .obotokRoute)) { _ in consumeIntent() }
-        .onChange(of: family.presentFamily, initial: true) { _, value in
-            if value { family.presentFamily = false; ObotokEntry.request("family") }
-        }
-        .sheet(item: $screen, onDismiss: {
-            if let pendingScreen { screen = pendingScreen; self.pendingScreen = nil }
-        }) { screen in
-            Group {
-                switch screen {
-                case .family:
-                    FamilyView(store: family, importPhoto: { data in
-                        _ = try await store.capture(data)
-                    })
-                case .preferences: SettingsView()
-                default: ArchiveView(initial: screen, addPage: addPage)
-                }
-            }
-            .foregroundStyle(.primary)
-            .font(.seed(.body))
-            .tint(Color("Ink"))
-            .privacyCover()
-        }
-        .fullScreenCover(isPresented: $scanning) {
-            PaperScanner(store: store, destination: adding) { id in
-                scanning = false
-                if let id {
-                    adding = nil
-                    recentPageID = store.record(id)?.pages.last?.id
-                    last = id
-                    toast = UUID()
-                }
-            }
-            .interactiveDismissDisabled()
-            .privacyCover()
-        }
-        .photosPicker(isPresented: $picker, selection: $imports, maxSelectionCount: 10,
-                      selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
-        .onChange(of: imports) { _, batch in
-            guard !batch.isEmpty else { return }
-            imports = []
-            let target = importTarget
-            importTarget = nil
-            importProgress = "写真を取り込んでいます"
-            importTask = Task { await ingest(batch, target: target) }
-        }
-        .onChange(of: store.errorMessage) { _, message in
-            if let message, screen == nil { error = message; store.errorMessage = nil }
-        }
-        .alert("確認してください", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("閉じる") { error = nil }
-        } message: { Text(error ?? "") }
-        .task(id: toast) {
-            try? await Task.sleep(for: .seconds(7))
-            if !Task.isCancelled && !familyPickerOpen { last = nil }
-        }
-        .task(id: scene) {
-            guard scene == .active else { return }
-            consumeIntent()
-            readyForCamera = true
-            await store.start()
-            guard !Task.isCancelled, store.ready else { return }
-            updateWidget()
-            await drainInbox()
-            guard !Task.isCancelled else { return }
-            await LockedIntake.observe(store: { data, id, date in
-                _ = try await store.capture(data, sourceID: id, capturedAt: date)
-            }, onFailure: { error = $0 })
         }
     }
 
@@ -254,24 +278,32 @@ struct CameraHome: View {
         HStack(spacing: 6) {
             Spacer().frame(width: 54)
             Spacer()
-            Button { show(.family) } label: {
+            Button { present(.family) } label: {
                 Image(systemName: "person.2").frame(width: 46, height: 48)
             }.accessibilityLabel("家族")
             Menu {
-                if VNDocumentCameraViewController.isSupported {
-                    Button("書類をスキャン", systemImage: "doc.viewfinder") { scanning = true }
-                        .disabled(importing)
-                }
-                Button(adding == nil ? "写真を取り込む" : "写真をページとして追加", systemImage: "photo.on.rectangle") {
-                    importTarget = adding
-                    picker = true
-                }
-                Button("期限を見る", systemImage: "calendar") { show(.due) }
-                Button("設定", systemImage: "gearshape") { show(.preferences) }
+                actions
             } label: {
                 Image(systemName: "ellipsis.circle").frame(width: 46, height: 48)
             }.accessibilityLabel("取り込みと設定")
         }.font(.system(size: 21)).padding(.horizontal, 12)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if VNDocumentCameraViewController.isSupported {
+            Button("書類をスキャン", systemImage: "doc.viewfinder") { scanning = true }
+                .disabled(importing)
+        }
+        Button(adding == nil ? "写真を取り込む" : "写真をページとして追加", systemImage: "photo.on.rectangle") {
+            importTarget = adding
+            picker = true
+        }
+        if screen == .capture {
+            Button("期限を見る", systemImage: "calendar") { show(.due) }
+        } else {
+            Button("家族", systemImage: "person.2") { present(.family) }
+        }
+        Button("設定", systemImage: "gearshape") { present(.preferences) }
     }
 
     private var shownThumbnail: CapturePage? {
@@ -316,10 +348,10 @@ struct CameraHome: View {
             return
         }
         switch url.host {
-        case "capture": adding = nil; pendingScreen = nil; picker = false; screen = nil
+        case "capture": show(.capture)
         case "search": show(.search)
         case "due": show(.due)
-        case "family": show(.family)
+        case "family": present(.family)
         case "archive": show(.archive)
         case "record":
             if let id = UUID(uuidString: url.lastPathComponent) { show(.detail(id)) }
@@ -327,18 +359,25 @@ struct CameraHome: View {
         }
     }
 
+    private func present(_ destination: HomeSheet) {
+        adding = nil
+        last = nil
+        sheet = destination
+    }
+
     private func show(_ destination: Destination) {
         adding = nil
         picker = false
         last = nil
-        if screen == nil { screen = destination }
-        else if screen != destination { pendingScreen = destination; screen = nil }
+        sheet = nil
+        archiveID = UUID()
+        screen = destination
     }
 
     private func addPage(to id: UUID) {
         last = nil
         adding = id
-        screen = nil
+        screen = .capture
     }
 
     @MainActor

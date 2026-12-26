@@ -12,7 +12,7 @@ Xcode 26.6、iOS 18以降のiPhone縦画面を想定しています。アプリ�
 
 1. リポジトリのルートで `open iOS/Obotok.xcodeproj` を実行し、スキーム **Obotok** を選びます。
 2. iPhoneシミュレータで実行します。右上の「…」から「写真を取り込む」を選びます。テスト用の画像は下のコマンドで起動中のシミュレータに追加できます。
-3. 左下で記録を開き、画像を拡大して文字と見比べます。右下の検索から「行事」など、実際に読み取れた言葉を探します。
+3. 取り込み後の一覧で記録を開き、画像を拡大して文字と見比べます。アプリを終了して再起動し、「撮ったもの」の検索欄で「行事」など、実際に読み取れた言葉を探します。
 
 ```sh
 xcrun simctl addmedia booted webptest/fixtures/school.jpg
@@ -92,8 +92,8 @@ xcodebuild -project iOS/Obotok.xcodeproj -scheme Obotok -configuration Debug \
 bash iOS/Tests/simulator.sh iOS/Build/Build/Products/Debug-iphonesimulator/Obotok.app iOS/Build/screens
 ```
 
-最後のコマンドは使い捨てのシミュレータを作ります。既存の端末は消しません。
+最後のコマンドは使い捨てのシミュレータを作ります。既存の端末は消しません。保存前の通常起動でカメラが開き、保存後の通常起動で一覧と同じ内容が表示されることを検査します。
 
-通知を押して元の記録に戻れることも確かめる場合は、最後のコマンドに `OBOTOK_CHECK_REMINDER=1` を付けます。既定のBundle IDとRubyの `xcodeproj` が必要です。検査専用の一時プロジェクトで通知を許可し、ローカル通知の表示と、タップ後の記録の呼び名・写真を検査します。TestFlightでの利用にはこれらの開発ツールは不要です。
+通知を押して元の記録に戻れることも確かめる場合は、最後のコマンドに `OBOTOK_CHECK_REMINDER=1` を付けます。既定のBundle IDとRubyの `xcodeproj` が必要です。検査専用の一時プロジェクトで、一覧・詳細・撮影の移動と復帰、設定での通知許可、ローカル通知の表示、通知を押した後の記録の呼び名と写真を検査します。TestFlightでの利用にはこれらの開発ツールは不要です。
 
 [検証手順と設計根拠](../docs/ios-acceptance.md) ／ [GitHub Actions](https://github.com/nomuman/obotok/actions/workflows/ios.yml) ／ [LINE Seed JP のライセンス](Resources/LINE-Seed-JP-OFL.txt)

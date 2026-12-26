@@ -17,6 +17,8 @@ xcrun simctl bootstatus "$phone" -b
 echo "Installing Obotok"
 xcrun simctl install "$phone" "$app"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+python3 iOS/Tests/screens.py "$phone" "$bundle" "" "$output"
+xcrun simctl terminate "$phone" "$bundle"
 echo "Preparing interrupted save"
 data=$(xcrun simctl get_app_container "$phone" "$bundle" data)
 id="CC707670-1859-43CC-AB82-2D414DD871B5"

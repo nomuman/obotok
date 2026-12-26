@@ -34,10 +34,11 @@ private struct RecordLink: Hashable {
     let page: UUID?
 }
 
-struct ArchiveView: View {
+struct ArchiveView<Actions: View>: View {
     let initial: Destination
     let addPage: (UUID) -> Void
-    @Environment(\.dismiss) private var dismiss
+    let capture: () -> Void
+    @ViewBuilder let actions: () -> Actions
     @EnvironmentObject private var store: ArchiveStore
     @State private var path = [RecordLink]()
     @State private var query = ""
@@ -94,7 +95,7 @@ struct ArchiveView: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("撮る", systemImage: "camera") { dismiss() }
+                    Button("撮る", systemImage: "camera", action: capture)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("種類", systemImage: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") {
@@ -105,6 +106,9 @@ struct ArchiveView: View {
                             }
                         }
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("取り込みと設定", systemImage: "ellipsis.circle", content: actions)
                 }
             }
             .navigationDestination(for: RecordLink.self) { link in
@@ -121,7 +125,6 @@ struct ArchiveView: View {
                 }
             }
         }
-        .archiveErrors()
     }
 
     @ViewBuilder private var empty: some View {
@@ -134,7 +137,7 @@ struct ArchiveView: View {
             } description: {
                 Text("ここにだけ保存されます。")
             } actions: {
-                Button("カメラに戻る") { dismiss() }
+                Button("カメラを開く", action: capture)
             }
         } else {
             ContentUnavailableView(shelf == .due ? "期限や通知はありません" : "\(shelf.rawValue)の写真はありません",
