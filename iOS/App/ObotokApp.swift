@@ -65,9 +65,13 @@ private final class ReminderOpener: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .sound]
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
         let id = response.notification.request.content.userInfo["id"] as? String
-        await MainActor.run { ObotokEntry.request(id.flatMap(UUID.init(uuidString:)).map { "record/" + $0.uuidString } ?? "due") }
+        Task { @MainActor in
+            ObotokEntry.request(id.flatMap(UUID.init(uuidString:)).map { "record/" + $0.uuidString } ?? "due")
+            completionHandler()
+        }
     }
 }
 
