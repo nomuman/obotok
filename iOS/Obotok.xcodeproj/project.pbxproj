@@ -904,6 +904,9 @@
 					"@executable_path/../../Frameworks",
 				);
 				CODE_SIGN_ENTITLEMENTS = "Support/ObotokShare.entitlements";
+				/* The app's Siri trainer reads a metadata file for every embedded extension. */
+				LM_FORCE_LINK_GENERATION = YES;
+				LM_FORCE_METADATA_OUTPUT = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				SKIP_INSTALL = YES;
 			};
@@ -922,6 +925,9 @@
 					"@executable_path/../../Frameworks",
 				);
 				CODE_SIGN_ENTITLEMENTS = "Support/ObotokShare.entitlements";
+				/* The app's Siri trainer reads a metadata file for every embedded extension. */
+				LM_FORCE_LINK_GENERATION = YES;
+				LM_FORCE_METADATA_OUTPUT = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				SKIP_INSTALL = YES;
 			};

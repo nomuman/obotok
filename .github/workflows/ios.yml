@@ -38,6 +38,8 @@ jobs:
           xcodebuild -project iOS/Obotok.xcodeproj -scheme Obotok -configuration Debug \
             -derivedDataPath "$RUNNER_TEMP/Build" -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/ios.log"
+      - name: Verify Siri metadata and the training log
+        run: python3 iOS/Tests/check-intents.py "$RUNNER_TEMP/Build/Build/Products/Debug-iphonesimulator/Obotok.app" "$RUNNER_TEMP/ios.log"
       - name: Recover a photo and exercise entry points on a fresh simulator
         run: bash iOS/Tests/simulator.sh "$RUNNER_TEMP/Build/Build/Products/Debug-iphonesimulator/Obotok.app" "$RUNNER_TEMP/screens"
       - uses: actions/upload-artifact@v4
