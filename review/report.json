@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "title": "Obotok 初期案の検討",
+  "subject": "初期案「Obotok」の机上レビュー。iPhoneで家庭の紙・物を撮り、写真アプリを混ぜず自動で整理。目標は、通常は撮影のみ、後日必要な情報と行動を忘れず取り戻し、紙を減らすこと。案の仕様：保存後すぐ閉じられる。園の紙を例に「雨天は中止」など条件を併記、前夜に『明日の水遊び、タオルをかばんへ』と原文の切り抜きを1件。開封を完了と見なさない。家電は無通知で検索。『朝がいい』の選択や検索後に選んだ写真と言葉で次の同種の表示を変え、変更を戻せる。やり直し必須の入力なし。個人資料は端末内。裏面の不足、通知拒否、日付の曖昧さは例外表示。原本が必要・不明なら保管。復元できるコピーと全ページの明瞭さを確認した案内だけ、紙を手放す候補とする。未実装。最大の不確実性は、通知と手間の増減。採点対象はこの初期の設計。",
+  "summary": "時刻を一律に変えず、行動にかかる時間と原文の条件を優先する。撮影だけで済む設計を守る。",
+  "lang": "ja",
+  "mode": "quick",
+  "operation": "review",
+  "panel": [
+    "sato",
+    "kukai",
+    "descartes"
+  ],
+  "execution": "parallel",
+  "rounds": 0,
+  "agreements": [
+    "通知の有無だけでは準備できたか確認できない。"
+  ],
+  "minority": [
+    "変更前後の紙がどちらも読める場合も、予定の確定を保留する必要がある。"
+  ],
+  "tensions": [
+    "短い通知でも適用条件を落とせない。好みの適用範囲が広いほど手間と誤りが増え得る。"
+  ],
+  "actions": [
+    "凍らせる物と持参する物を分ける。",
+    "中止条件を通知の冒頭に置く。",
+    "改訂の競合を一件に束ね、順番を入れ替えても同じになるか試す。"
+  ],
+  "critical": [
+    "確認なしで旧日程を使わない。紙の処分は人が決める。"
+  ],
+  "impact": [
+    "撮影後の入力を省く。判断が必要な例外に絞る。",
+    "原文の行、対象、行動、期限を別々に点検する。",
+    "段取りを任せたときに自分で変化に気づきにくくなる可能性がある。",
+    "捨てる、提出する、共有する、学習を続ける判断は本人に残す。"
+  ],
+  "reviews": [
+    {
+      "id": "sato",
+      "finding": "園の紙には前夜の通知、家電には検索と、資料によって扱いが変わる。「朝がいい」を選ぶと次の同種の表示が変わるが、何を同種とするかが見えない。水遊びのタオルは朝で間に合っても、遠足の保冷剤は前夜に凍らせる必要がある。両方を園の持ち物として朝に回すと、通知が届いても間に合わない。",
+      "reason": "撮影後すぐ閉じられ、原文に戻れる点は強い。一方、変更の範囲を予測できなければ、取り消す機会も逃す。通知の負担軽減や発見の喜びは未検証。選択時に「水遊びの持ち物だけ、次回から朝」と対象を示す。現案と変更案で、次の案内の準備期限だけを変え、通知時刻の予想と準備漏れを比較する。予想が改善せず、漏れも減らなければ変更を退ける。",
+      "evidence": "CINRA対談（2020年3月31日）佐藤雅彦の冷蔵庫のスイッチの回想。扉を閉めた後の消灯の仕組みを手掛かりから推理した体験を語る。D　選択の影響範囲を見せ、次回の挙動を推測できるかを試す。",
+      "scores": [
+        17,
+        10,
+        11,
+        10,
+        12,
+        6,
+        6
+      ],
+      "personal_scores": [
+        12,
+        null,
+        11,
+        null,
+        5,
+        6,
+        null
+      ],
+      "source_id": "switch",
+      "checked": true,
+      "verification": "CINRA対談の「表現以前」の発見を扱う箇所を確認。扉の突起と消灯の関係を推理した回想。 https://www.cinra.net/article/interview-202003-mediaarts_myhrt",
+      "initial": null,
+      "personal_rubric": [
+        {
+          "criterion": "Is the method itself new? / 作り方そのものに新しさがあるか",
+          "max": 20,
+          "source": "method",
+          "test": "High for a demonstrably different rule that generates useful variations. Low for a familiar rule with a new skin. / 従来と異なる規則が有用な違いを生めば高く、表面だけ変われば低い。"
+        },
+        {
+          "criterion": "Is discovery rewarding? / 自分で発見する喜びがあるか",
+          "max": 20,
+          "source": "discovery",
+          "test": "High when people eagerly explain a discovery before any verdict. Low when they can only repeat the verdict. / 判定の前に気づきを自分の言葉で喜んで語れば高く、判定を復唱するだけなら低い。"
+        },
+        {
+          "criterion": "Has redundant explanation been removed? / 余計な説明を省けているか",
+          "max": 15,
+          "source": "repetition",
+          "test": "High if a shorter path preserves comprehension and consequences. Low for distracting repetition or missing essentials. / 操作と結果の理解を保って簡潔なら高く、重複が邪魔な場合も肝心な情報を欠く場合も低い。"
+        },
+        {
+          "criterion": "Is the structure interesting in itself? / 構造そのものに面白さがあるか",
+          "max": 15,
+          "source": "switch",
+          "test": "High when people predict the next step even without decoration. Low when only prizes sustain interest. / 装飾がなくても次を予想したくなれば高く、景品だけが動機なら低い。"
+        },
+        {
+          "criterion": "Can people move between abstract and concrete? / 抽象と具体を行き来できるか",
+          "max": 10,
+          "source": "notes",
+          "test": "High if an example leads to a rule usable on a fresh case. Low if only the original example makes sense. / 例から規則をつかみ別の例に使えれば高く、一例で止まれば低い。"
+        },
+        {
+          "criterion": "Can the senses or body convey the idea? / 身体や感覚を通して理解できるか",
+          "max": 10,
+          "source": "body",
+          "test": "High if a perceptible change reveals the relation. Low if movement merely decorates it. / 感じ取れる変化が関係を伝えれば高く、動きが飾りに終われば低い。"
+        },
+        {
+          "criterion": "Does it invite a voluntary try? / 思わず試したくなるか",
+          "max": 10,
+          "source": "switch",
+          "test": "High when people try their own variation unprompted. Low if trials depend on pressure. / 自発的に条件を変えて試せば高く、強制でしか動かなければ低い。"
+        }
+      ],
+      "name": "佐藤雅彦",
+      "source": {
+        "id": "switch",
+        "kind": "A",
+        "work": "CINRA, 佐藤雅彦とユーフラテスの独創的表現の裏側。表現以前の探求",
+        "locator": "佐藤雅彦 / Masahiko Sato, 冷蔵庫と解の公式の回想 / refrigerator switch anecdote and following examples",
+        "url": "https://www.cinra.net/article/interview-202003-mediaarts_myhrt",
+        "note": "He recalls inferring how a hidden light turns off and finding beauty in procedures, including a mathematical formula. / 見えない消灯の仕組みを推理した喜びと、数式などの手順に感じた美しさを語る。",
+        "edition": "CINRA interview, 2020-03-31, JA. Only remarks marked 佐藤雅彦."
+      },
+      "score": 72.0,
+      "initial_score": 72.0,
+      "personal": 61.8182,
+      "personal_coverage": 55,
+      "coverage": 100,
+      "status": "valid",
+      "change": ""
+    },
+    {
+      "id": "kukai",
+      "finding": "開封と準備完了を分け、条件と原文を添えるのはよい。ただし前夜に「明日の水遊び、タオルをかばんへ」だけが目に入ると、朝の雨で中止になる予定を開催確定と読める。通知の先頭を「水遊びは雨天中止。今夜はタオルを準備」に変える。初見の保護者に現案と変更案を分けて見せ、短いプレビューだけの場合と原文まで開いた場合で、今夜することと朝に雨ならどうするかを尋ねる。誤認が減らず準備忘れが増えるなら変更を退ける。",
+      "reason": "行動は具体的だが、通知の一文だけでは開催条件を判断できない。例外の直し方と繰り返し使う際の確認負担が不明で、学習機能の効果も未検証。合図の間や感覚別の区別は資料不足で保留。",
+      "evidence": "A『声字実相義』大正蔵77巻、T2429、402c23–29。色が受け手に応じて迷いにも悟りにも通じると説く。D　同じ案内でも前夜の準備指示を翌日の開催確定と読む可能性に着目した。",
+      "scores": [
+        18,
+        11,
+        11,
+        10,
+        13,
+        6,
+        6
+      ],
+      "personal_scores": [
+        15,
+        null,
+        null,
+        14,
+        13
+      ],
+      "source_id": "discernment",
+      "checked": true,
+      "verification": "SAT本文 402c24・27、403c10–15を確認。色は色彩に限らず形・動作も含む。 https://21dzk.l.u-tokyo.ac.jp/SAT/ddb-sat2.php?kaeri=&mode=detail&nonum=&useid=2429_,77,0402",
+      "initial": null,
+      "personal_rubric": [
+        {
+          "criterion": "What does a single cue mean? / 一つの合図が何を意味するか",
+          "max": 20,
+          "source": "syllable",
+          "test": "High when one cue identifies the actual transition. Low when an attempt sounds like completion. / 実際の変化を言い当てられれば高く、試行が完了に聞こえれば低い。"
+        },
+        {
+          "criterion": "Timing and distinction / 長短や間で区別できるか",
+          "max": 20,
+          "source": "inflection",
+          "test": "High if users distinguish two states at normal speed. Low if a delay or rhythm makes them interchangeable. / 通常の速さで区別できれば高く、遅延やリズムで取り違えれば低い。"
+        },
+        {
+          "criterion": "Agreement across senses / 感覚ごとの手掛かりが整合するか",
+          "max": 20,
+          "source": "objects",
+          "test": "High if available channels support the same decision separately and together. Low if a vibration contradicts the label. / 各経路でも併用時でも判断が一致すれば高く、振動が表示と矛盾すれば低い。"
+        },
+        {
+          "criterion": "Action, words and attention / 動作・言葉・注意がかみ合うか",
+          "max": 20,
+          "source": "practice",
+          "test": "High when action and wording let people attend to the intended result. Low when the required movement obscures it. / 操作と言葉が結果への注意を支えれば高く、手の動きで結果が隠れれば低い。"
+        },
+        {
+          "criterion": "Interpretations in context / 状況による受け取り方の差に対応するか",
+          "max": 20,
+          "source": "discernment",
+          "test": "High if different audiences can check and correct a reading. Low if a plausible misreading persists without recourse. / 異なる利用者が読みを確かめ直せれば高く、誤解を直せないままなら低い。"
+        }
+      ],
+      "name": "空海",
+      "source": {
+        "id": "discernment",
+        "kind": "A",
+        "work": "空海 / Kūkai, 声字実相義 / Shōji jissō gi",
+        "locator": "T2429, vol. 77, 402c23–29",
+        "url": "https://21dzk.l.u-tokyo.ac.jp/SAT/ddb-sat2.php?kaeri=&mode=detail&nonum=&useid=2429_,77,0402",
+        "note": "The verse and gloss allow forms to occasion confusion or awakening depending on the perceiver. / 色が受け手に応じて迷いにも悟りにも通じると説く。",
+        "edition": "大正新脩大藏經 / Taishō canon, SAT DB, kanbun"
+      },
+      "score": 75.0,
+      "initial_score": 75.0,
+      "personal": 70.0,
+      "personal_coverage": 60,
+      "coverage": 100,
+      "status": "valid",
+      "change": ""
+    },
+    {
+      "id": "descartes",
+      "finding": "原文と条件を添え、開封と準備完了を分ける点は妥当。ただし園が「水遊びは金曜に延期」と再配布した場合、旧案内の日時も持ち物も正しく読めたまま、木曜分の通知だけが誤り得る。同じ行事の案内が食い違ったら、旧日程の断定を保留し、両方の該当箇所と「日程を確認」を一件にまとめる。試験では同じ組の新旧紙を撮影順だけ逆にして比較する。順序で採用日が変わるか、別クラスの同名行事まで消えたら変更案を退ける。",
+      "reason": "裏面不足や日付の曖昧さは区別できるが、複数の明瞭な紙が矛盾したときの訂正手順と予約済み通知の扱いは未記載。繰り返し利用で確認の手間が減るかも未検証。",
+      "evidence": "A『省察』第四省察、判断の保留と偶然に正しい判断を論じる段落。不明な事柄に同意し、偶然正解しても判断の仕方は正当化されない。D　各紙の記載と、今も有効な予定とを分け、後者を確定できなくても原文の照合は可能にする。",
+      "scores": [
+        18,
+        11,
+        11,
+        10,
+        13,
+        6,
+        5
+      ],
+      "personal_scores": [
+        16,
+        14,
+        17,
+        10,
+        16
+      ],
+      "source_id": "suspend",
+      "checked": true,
+      "verification": "Cousin 仏訳 1824年 第1巻『第四省察』Or, si je m’abstiens の段落。偶然真でも判断方法の誤りという解釈と合致。 https://fr.wikisource.org/wiki/M%C3%A9ditations_m%C3%A9taphysiques/M%C3%A9ditation_quatri%C3%A8me",
+      "initial": null,
+      "personal_rubric": [
+        {
+          "criterion": "Basis of the claim / 主張の根拠",
+          "max": 20,
+          "source": "evidence",
+          "test": "High when a displayed status matches a verified event. Low when missing data becomes a claim of failure. / 確認済みの出来事に表示が対応すれば高く、欠測を失敗と断定すれば低く評価。"
+        },
+        {
+          "criterion": "Separable difficulties / 困難の分割",
+          "max": 20,
+          "source": "division",
+          "test": "High when a failed step can be isolated and corrected. Low when one vague error conflates independent causes. / 失敗した工程を特定し修正できれば高く、異なる原因が一つの曖昧なエラーに混ざれば低く評価。"
+        },
+        {
+          "criterion": "Order of dependencies / 前提と結論の順序",
+          "max": 20,
+          "source": "order",
+          "test": "High when prerequisites can be checked before commitment. Low when a binding choice precedes essential terms. / 確定前に前提を確かめられれば高く、重要条件を知る前に確定させれば低く評価。"
+        },
+        {
+          "criterion": "Coverage of exceptions / 例外の網羅",
+          "max": 20,
+          "source": "review",
+          "test": "High when success, interruption and recovery have consistent outcomes. Low when a reproduced exception leaves contradictory states. / 成功、中断、復帰で結果が整合すれば高く、再現できる例外で状態が矛盾すれば低く評価。"
+        },
+        {
+          "criterion": "Judgment under uncertainty / 不確かな状況での判断",
+          "max": 20,
+          "source": "suspend",
+          "test": "High when a user can defer a disputed conclusion and still take a justified next step. Low when progress forces unsupported assent. / 結論を保留しても根拠のある次の行動が取れれば高く、進むために根拠のない同意を強いるなら低く評価。"
+        }
+      ],
+      "name": "デカルト",
+      "source": {
+        "id": "suspend",
+        "kind": "A",
+        "work": "Méditations métaphysiques / Meditations on First Philosophy / 省察",
+        "locator": "Méditation IV, withholding judgment and accidentally judging truly / 第四省察 判断の保留と偶然に正しい判断",
+        "url": "https://fr.wikisource.org/wiki/M%C3%A9ditations_m%C3%A9taphysiques/M%C3%A9ditation_quatri%C3%A8me",
+        "note": "A lucky true judgment can still misuse the will when the matter is unclear. Withhold assent in that case. / 不明な事柄を偶然正しく判断しても意志の誤用になり得る。その場合は判断を控える。",
+        "edition": "French version, V. Cousin, Œuvres I (1824), pp. 293–308, Wikisource rev. 1837137"
+      },
+      "score": 74.0,
+      "initial_score": 74.0,
+      "personal": 73.0,
+      "personal_coverage": 100,
+      "coverage": 100,
+      "status": "valid",
+      "change": ""
+    }
+  ],
+  "pool": 3,
+  "valid": 3,
+  "weights": [
+    20,
+    15,
+    15,
+    15,
+    15,
+    10,
+    10
+  ],
+  "axes": [
+    "本質的価値",
+    "一貫性",
+    "使いやすさ",
+    "幸福",
+    "自律性・倫理",
+    "独創性",
+    "持続可能性"
+  ],
+  "score": 74.0,
+  "initial_score": 74.0,
+  "missing": [],
+  "spread": 3.0,
+  "target_met": false,
+  "comparison": []
+}

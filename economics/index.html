@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Obotok｜何人で続けられる？</title>
+<style>
+@font-face{font-family:Seed;src:url(../assets/LINESeedJP-Regular.woff2)}
+*{box-sizing:border-box}body{--ink:#153f39;--paper:#f7f6ee;--line:#d2dace;--green:#10584f;--orange:#973320;--yellow:#ffdc78;margin:0;color:var(--ink);background:var(--paper);font:16px/1.65 Seed,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1050px;width:92%;margin:24px auto 48px}header{display:flex;gap:12px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:8px 0 18px}header b{font-size:21px}header span{font-size:13px}
+h1{font-size:clamp(1.6rem,4.6vw,3.1rem);letter-spacing:.015em;margin:30px 0 8px;line-height:1.24}p{margin:0 0 20px}h2{margin:0 0 14px;font-size:20px}.layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:20px;align-items:start}
+section,form{border-radius:20px;border:1px solid var(--line);background:white;padding:clamp(16px,2.5vw,27px)}.hero{background:var(--green);color:white;margin-bottom:16px;border:0}.hero b{display:block;font-size:clamp(1.65rem,4vw,2.7rem);line-height:1.45;overflow-wrap:anywhere;color:var(--yellow);margin:4px 0 10px}.hero div{font-size:14px}
+label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:13px;font-size:15px}
+input,button{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:10px;background:white;min-height:42px}
+input[type=number]{padding:3px 8px;font-size:16px;width:7.2em;text-align:right}input[type=range]{width:100%;margin:0;min-height:34px;accent-color:var(--green)}
+input:invalid{border:2px solid var(--orange)}input:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid #d68d2e;outline-offset:2px}
+button{padding:4px 12px;cursor:pointer}button:hover{background:var(--yellow)}.choices{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}output{color:var(--green);font-weight:bold}
+details{border-top:1px solid var(--line);margin:15px 0;padding:12px 0 0}summary{cursor:pointer;font-weight:bold}.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0}.line{font-weight:bold;border-top:1px solid var(--line);margin-top:4px}.row span:last-child{margin-left:auto}.neg{color:var(--orange)}.meta{font-size:14px;line-height:1.8;margin:15px 0 0}
+.bars{margin-top:18px}.bar{display:grid;grid-template-columns:68px 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:14px}.track{height:13px;border-radius:5px;background:#eaf0ea;position:relative}.track span{display:block;position:absolute;height:100%;border-radius:4px;background:var(--green)}.track:after{content:"";height:21px;background:#77928d;position:absolute;top:-4px;left:50%;width:1px}.track .loss{background:#c85436}.bar b{min-width:8em;text-align:right}.note{margin:20px 0 0;font-size:14px}a{color:var(--green)}
+@media(max-width:740px){.layout{grid-template-columns:1fr;gap:14px}.hero{position:relative}form{padding-top:18px}main{margin-top:8px}.bar{font-size:12px;grid-template-columns:54px 1fr auto;gap:6px}.row{font-size:14px}h2{font-size:18px}header span{font-size:12px}}
+</style></head><body><main>
+<header><b>Obotok</b><span>月次収支の試算　／　2026.12</span></header>
+<h1>何人で続けられる？</h1><p>月に一度でも使う人のうち、何人が暗号化した保管にお金を払うか。条件を変えて試せます。</p>
+<div class="layout">
+<form id="form">
+<h2>利用者と料金</h2>
+<label>月間利用者数（人）<input name="mau" type="number" min="0" max="1000000" required></label>
+<div class="choices"><button type="button" data-n="1000">千人</button><button type="button" data-n="10000">1万人</button><button type="button" data-n="100000">10万人</button><button type="button" data-n="1000000">100万人</button></div>
+<label for="percent">有料会員の割合<output id="rate"></output></label><input id="percent" name="percent" type="range" min="0" max="15" step="0.1">
+<label for="annualMix">有料のうち年払いの割合<output id="mix"></output></label><input id="annualMix" name="annualMix" type="range" min="0" max="100" step="5">
+<label>月払い（税込円）<input name="monthly" type="number" min="0" max="100000" required></label>
+<label>年払い（税込円）<input name="annual" type="number" min="0" max="1200000" required></label>
+<label for="gb">平均保管量／有料会員<output id="used"></output></label><input id="gb" name="gb" type="range" min="0" max="5" step=".1">
+<label>開発人件費（円／月）<input name="labor" type="number" min="0" max="10000000" required></label>
+<details><summary>ストア・為替・運営費を調整</summary>
+<label>手数料（%）<input name="fee" type="number" min="0" max="100" step=".1" required></label>
+<label>月次解約率（%）<input name="churn" type="number" min="0" max="100" step=".1" required></label>
+<label>1ドル（円）<input name="fx" type="number" min="1" max="500" step=".1" required></label>
+<label>利用者全員（円／人）<input name="perUser" type="number" min="0" max="10000" step="0.1" required></label>
+<label>有料会員に加算（円／人）<input name="perPaid" type="number" min="0" max="10000" step="0.1" required></label>
+<label>固定費（円／月）<input name="fixed" type="number" min="0" max="10000000" required></label>
+<label>広告費（円／月）<input name="ads" type="number" min="0" max="10000000" required></label></details>
+<button type="button" id="reset">仮定を元に戻す</button>
+</form>
+<div><section class="hero" aria-live="polite"><span>開発人件費を引いた月次収支</span><b id="profit"></b><div id="counts"></div><div id="threshold"></div></section>
+<section><h2>毎月のお金の流れ</h2><div id="flow"></div><p id="usage" class="meta"></p></section></div>
+</div>
+<section class="bars"><h2>利用者数ごとの月次収支</h2><div id="chart"></div><p class="meta">現在の条件で開発人件費も引いた後の金額。中央線が0円。左は赤字、右は黒字です。</p></section>
+<p class="note">事業計画用の仮説。年払いを12分割し、消費税相当分と税込額に対する手数料を控除。R2 Standard の2027年新規従量料金で2コピーと解約後3か月分を見込みます。平均保管量には別世代などを含めてください。分岐点は100〜100万人を100人刻みで検索。実際の入金、初期開発費、利益に対する税金は含みません。</p>
+<p class="note"><a href="README.md">計算式・出典・未計上項目</a>　<a href="scenarios.csv" download>標準条件の比較CSV</a></p>
+</main>
+<script src="model.js"></script>
+<script>
+const el=id=>document.getElementById(id), form=el('form'), num=v=>Math.round(v).toLocaleString('ja-JP'), yen=v=>num(v)+' 円';
+const inputs=Array.from(form.querySelectorAll('input'));
+function reset(){for(const input of inputs) input.value=Obotok.defaults[input.name];draw()}
+function draw(){
+  const p=Object.fromEntries(inputs.map(input=>[input.name,input.valueAsNumber]));
+  el('rate').textContent=p.percent+' %';el('mix').textContent=p.annualMix+' %';el('used').textContent=p.gb+' GB';
+  if(!form.checkValidity()){
+    el('profit').textContent='入力値を確認してください';
+    for(const id of ['flow','usage','chart','counts','threshold'])el(id).textContent='';
+    return;
+  }
+  const r=Obotok.estimate(p), m=Obotok.threshold(p);
+  el('profit').textContent=yen(r.afterLabor);
+  el('counts').textContent='有料 '+num(r.paid)+'人　／　無料 '+num(r.free)+'人';
+  el('threshold').textContent='人件費込みの分岐点　'+(m===null?'100万人までに到達せず':num(m)+'人');
+  const items=[['税込売上（月額換算）',r.gross],['消費税相当額',-r.tax],['ストア手数料',-r.fee],['差引受取額',r.proceeds,1],['暗号化保管＋操作',-r.storage-r.ops],['利用者対応・運用',-r.service],['固定費と広告費',-r.fixed-r.ads],['開発人件費を引く前',r.beforeLabor,1],['開発人件費',-r.labor],['月次収支',r.afterLabor,1]];
+  el('flow').innerHTML=items.map(([label,value,bold])=>'<div class="row '+(bold?'line':'')+'"><span>'+label+'</span><span class="'+(value<0?'neg':'')+'">'+yen(value===0?0:value)+'</span></div>').join('');
+  el('usage').textContent='2コピー合計 '+num(r.totalGB)+' GB。うち解約後の保管分は約'+num(r.graceGB)+' GBです。';
+  const bars=[...new Set([1000,10000,30000,50000,100000,p.mau])].sort((a,b)=>a-b).map(mau=>[mau,Obotok.estimate({...p,mau}).afterLabor]);
+  const scale=50/Math.max(1,...bars.map(x=>Math.abs(x[1])));
+  el('chart').innerHTML=bars.map(([n,v])=>'<div class="bar"><span>'+num(n)+'人</span><div class="track"><span class="'+(v<0?'loss':'')+'" style="left:'+Math.max(0,50+Math.min(v,0)*scale)+'%;width:'+Math.abs(v)*scale+'%"></span></div><b class="'+(v<0?'neg':'')+'">'+yen(v)+'</b></div>').join('');
+}
+el('reset').onclick=reset; form.oninput=draw; form.onsubmit=e=>e.preventDefault();
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{form.elements.mau.value=b.dataset.n;draw()});
+reset();
+</script></body></html>

@@ -1,0 +1,222 @@
+{
+  "title": "撮る、思い出す、間に合う",
+  "question": "撮るだけで、必要な情報と次の行動を、間に合う時に取り出せるか。",
+  "stopped": "総説から原著へ、通知研究から割り込みの実験へと2周たどり、6論点に出典がそろった。保存方式の追加要望に公式文書を追補。家庭での効果、紙の廃棄可否、個別化の精度は別途検証が必要。",
+  "claims": [
+    {
+      "claim": "記憶を外に預ける技術と家庭向け実装の知見はどの媒体に集まるか",
+      "status": "根拠あり",
+      "quotes": [
+        {
+          "file": "gilbert-2023-review.md",
+          "line": 20,
+          "text": "Individuals have systematic biases in their offloading strategies that are stable over time.",
+          "mark": "〔論文〕",
+          "ja": "外部に頼る方略には、時間がたっても安定した個人の偏りがある。"
+        },
+        {
+          "file": "adamczyk-2004-interruption.txt",
+          "line": 349,
+          "text": "Interruption timing had a significant main effect on a subject’s reported frustration and annoyance",
+          "mark": "〔論文〕",
+          "ja": "割り込みの時点は、自己申告の苛立ちと煩わしさに有意な主効果を示した。"
+        }
+      ],
+      "note": "認知心理学の総説と、人が作業を中断される状況を扱ったCHIの実験。"
+    },
+    {
+      "claim": "「とにかく写真を撮っておけば」後で思い出せるか。撮影の効果と限界は何か",
+      "status": "一部のみ",
+      "quotes": [
+        {
+          "file": "henkel-2014-photo.md",
+          "line": 45,
+          "text": "they remembered fewer objects…their subsequent recognition and detail memory was not impaired",
+          "mark": "〔論文〕公開抄録",
+          "ja": "記憶していた物は少なかった。… その後の再認と詳細の記憶は損なわれなかった。",
+          "end": 46
+        },
+        {
+          "file": "barasch-2017-choice.md",
+          "line": 47,
+          "text": "recognized more of what they saw and less of what they heard",
+          "mark": "〔論文〕公開抄録",
+          "ja": "見たものをより多く、聞いたものをより少なく再認した。"
+        },
+        {
+          "file": "lurie-2025-saving.md",
+          "line": 41,
+          "text": "Memory was consistently worse for images saved by any of these methods.",
+          "mark": "〔論文〕公開抄録",
+          "ja": "いずれの方法でも、保存した画像についての記憶成績は一貫して低かった。"
+        },
+        {
+          "file": "gilbert-2015-offload.md",
+          "line": 13,
+          "text": "albeit with weak effect size…Setting external reminders improved performance",
+          "mark": "〔論文〕",
+          "ja": "ただし効果量は小さい。… 外部のリマインダーを設けると課題成績が上がった。"
+        }
+      ],
+      "note": "指定された撮影、自由に選んだ撮影、画像保存、予定を実行する課題。"
+    },
+    {
+      "claim": "行動の機会に合わせた手がかりと通知の頻度は、行動や負担をどう変えるか",
+      "status": "一部のみ",
+      "quotes": [
+        {
+          "file": "rogers-2016-association.md",
+          "line": 67,
+          "text": "74%, 29 out of 39…42%, 16 out of 38",
+          "mark": "〔論文〕",
+          "ja": "74％（39人中29人）と42％（38人中16人）。"
+        },
+        {
+          "file": "fitz-2019-batching.txt",
+          "line": 657,
+          "text": "participants whose notifications were batched three times a day also experienced lower inattention",
+          "mark": "〔論文〕",
+          "ja": "通知を1日3回にまとめた参加者は不注意も少なかった。"
+        },
+        {
+          "file": "muench-2017-triggers.md",
+          "line": 14,
+          "text": "when (delivered), (4) how much (frequency, intensity)…alert fatigue and habituation",
+          "mark": "〔論文〕",
+          "ja": "いつ届けるか、どれほどの頻度と強さか。… 通知疲れと慣れ。"
+        },
+        {
+          "file": "adamczyk-2004-interruption.txt",
+          "line": 349,
+          "text": "Interruption timing had a significant main effect on a subject’s reported frustration and annoyance",
+          "mark": "〔論文〕",
+          "ja": "割り込みの時点は、自己申告の苛立ちと煩わしさに有意な主効果を示した。"
+        }
+      ],
+      "note": "寄付する意思のあった参加者がクリップを取った割合と、別研究でのスマホの通知と割り込み。"
+    },
+    {
+      "claim": "「自分の忘れ方を学習するカメラ」で、自信や操作履歴を忘却の証拠とみなせるか",
+      "status": "一部のみ",
+      "quotes": [
+        {
+          "file": "sachdeva-2024-confidence.md",
+          "line": 58,
+          "text": "perceptual confidence was associated with the first measure but not the second",
+          "mark": "〔論文〕公開抄録",
+          "ja": "知覚判断への自信は最初の指標とのみ関連した。"
+        }
+      ],
+      "note": "Sachdeva と Gilbert は、合図を設定する頻度と最適な頻度からのずれを分けた。"
+    },
+    {
+      "claim": "園の紙、家庭書類、物の置き場所、お菓子の期限管理は既存製品でどこまでできるか",
+      "status": "根拠あり",
+      "quotes": [
+        {
+          "file": "print-organizer.md",
+          "line": 56,
+          "text": "持ち物・提出期限・行事を抽出…前日・当日の2段階",
+          "mark": "〔公式〕製品説明",
+          "end": 58
+        },
+        {
+          "file": "docpocket.md",
+          "line": 53,
+          "text": "バックアップと復元の機能",
+          "mark": "〔公式〕製品説明"
+        },
+        {
+          "file": "glancekeep.md",
+          "line": 53,
+          "text": "what it is and where it went",
+          "mark": "〔公式〕製品説明",
+          "ja": "それが何で、どこに行ったのか。"
+        },
+        {
+          "file": "snaplog.md",
+          "line": 54,
+          "text": "We analyze your recent photos and suggest relevant questions.",
+          "mark": "〔公式〕製品説明",
+          "ja": "最近の写真を分析し、関連する質問を提案する。"
+        },
+        {
+          "file": "fraidy.md",
+          "line": 56,
+          "text": "商品名と期限を自動入力",
+          "mark": "〔公式〕製品説明"
+        }
+      ],
+      "note": "販売元の公表機能。家庭での有効性や優位性を示す実験ではない。"
+    },
+    {
+      "claim": "紙の原本、食品の表示、圧縮と暗号化で、失ってはいけない情報は何か",
+      "status": "一部のみ",
+      "quotes": [
+        {
+          "file": "nta-1119.md",
+          "line": 14,
+          "text": "確定申告期限等から5年間…医療費の領収書の保存も不要",
+          "mark": "〔公式〕公的資料",
+          "end": 16
+        },
+        {
+          "file": "maff-dates.md",
+          "line": 267,
+          "text": "安全に食べられる期限…おいしく食べられる期限",
+          "mark": "〔公式〕公的資料",
+          "end": 271
+        },
+        {
+          "file": "caa-labels.txt",
+          "line": 466,
+          "text": "開封後までの期限を保証しているものではありません",
+          "mark": "〔公式〕公的資料"
+        },
+        {
+          "file": "e2ee.md",
+          "line": 50,
+          "text": "Apple will not have the encryption keys to help you recover it",
+          "mark": "〔公式〕Appleの高度なデータ保護の例",
+          "ja": "復旧を手助けする暗号鍵をAppleは保有しない。"
+        },
+        {
+          "file": "webp.md",
+          "line": 43,
+          "text": "lossy and lossless compression",
+          "mark": "〔公式〕WebP",
+          "ja": "非可逆圧縮と可逆圧縮。"
+        },
+        {
+          "file": "cwebp.md",
+          "line": 82,
+          "text": "a small factor produces a smaller file with lower quality",
+          "mark": "〔公式〕cwebp の非可逆設定",
+          "ja": "係数を下げると容量も画質も下がる。"
+        },
+        {
+          "file": "aead.md",
+          "line": 47,
+          "text": "do not guarantee the secrecy of associated data",
+          "mark": "〔公式〕Tink",
+          "ja": "関連データの秘匿は保証しない。"
+        },
+        {
+          "file": "cloud.md",
+          "line": 33,
+          "text": "$0.0185 / GB-month…January 1, 2027",
+          "mark": "〔公式〕R2 Standard 新規従量契約",
+          "ja": "1GB・月あたり0.0185米ドル。2027年1月1日。",
+          "end": 34
+        }
+      ],
+      "note": "医療費控除の領収書と所定の医療費通知。食品は表示の種類と開封前後。"
+    }
+  ],
+  "unreached": [
+    "「おぼえといて」は配信ページの本文が取得できず、検索抜粋を根拠から外した。",
+    "個別介入の概説 PMC5364076 は確認画面で本文未取得。今回の通知案そのものへの効果は未確認。",
+    "PubMedの4件は公開抄録の範囲。製品は掲載内容で、実機性能は測っていない。",
+    "同じ通知数で個人に合わせた方が忘れ物が減るか。撮影時の質問予測が本当に必要か。いずれも未検証。"
+  ]
+}

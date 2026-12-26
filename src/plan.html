@@ -1,0 +1,52 @@
+<!doctype html><html lang="ja"><meta charset="UTF-8"><title>Obotok｜リーンキャンバスと設計ノート</title>
+<style>/*OFL*/
+@font-face{font-family:Seed;src:url(data:font/woff2;base64,FONTDATA)}
+@page{size:1200px 846px;margin:0}
+*{box-sizing:border-box}body{margin:0;background:#faf9f3;color:#122f32;font:17px/1.56 Seed;print-color-adjust:exact;-webkit-print-color-adjust:exact}body,p,h1,h2,h3{margin:0}section{height:846px;width:1200px;overflow:hidden;border-top:10px solid #124f4c;padding:32px 45px 28px;position:relative;break-before:page}section:first-of-type{break-before:avoid}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between}header{margin:0 0 18px;font-weight:bold;letter-spacing:.05em}header b,footer b{color:#096a5f}header b{font-size:21px}header span{font-size:14px;letter-spacing:.1em}i{display:inline-block;width:22px;height:22px;border-radius:100%;border:6px solid #076457;box-shadow:4px -3px 0 #ffcb65;vertical-align:-3px;margin-right:12px}
+footer{position:absolute;bottom:20px;left:45px;right:45px;padding-top:10px;border-top:1px solid #b9c9bd;color:#445c58;font-size:13px}
+h1{font-size:33px;white-space:nowrap;line-height:1.3;letter-spacing:.015em;font-weight:700}h1+div{max-width:450px;font-size:15px;color:#42605c}
+.row{margin:0 0 22px;gap:24px}b,h2,h3,strong{font-weight:bold}em{color:#0a665d;font-style:normal}h2{font-size:18px;line-height:1.4;margin-bottom:9px;color:#075c53}
+small{font-size:13px;letter-spacing:.05em;color:#477069}h3{font-size:15px;margin:14px 0 3px}a{color:#09675d;text-decoration:none;border-bottom:.7px solid #77a29c}
+.canvas{display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:214px 214px 131px;gap:1.3px;background:#9dbbb2;padding:1.3px;border-radius:15px;overflow:hidden;font-size:16px;line-height:1.55}
+.canvas article{grid-column:span 2;min-width:0;background:#fffefa;padding:15px 14px}.canvas .tall{grid-row:span 2}.canvas .value{background:#104d49;color:white}.canvas .wide{grid-column:span 5;background:#e9f3eb}
+.value h2,.value h3,.value small{color:#fbe196}.value p{font-size:22px;font-weight:bold;line-height:1.55;margin:13px 0}.canvas h2 small{margin-right:7px}.canvas p+p{margin-top:10px}.canvas .wide h2{margin-bottom:5px}.canvas .wide p+p{margin-top:6px}
+.btm{position:absolute;bottom:64px;color:#395350;font-size:14.5px}
+table{border-collapse:collapse;width:100%;text-align:left;}td,th{padding:10px 15px;vertical-align:top;border-bottom:1px solid #bbc9bd;font-size:16px}th{padding:10px 15px;color:white;background:#164e49;letter-spacing:.06em}td:first-child{font-weight:bold;color:#0c665e}td:nth-child(2){font-weight:600}tr:nth-child(odd) td{background:#fffefa}tr:nth-child(even) td{background:#edf2eb}
+.strip{margin:13px 0 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;font-size:15.6px} .strip article{border-top:3px solid #14645b;padding:12px 0 0}.strip h2{margin-bottom:6px}
+.note{padding:14px 18px;background:#fae7ac;border-radius:12px;margin-top:17px;font-size:16px}.note b{margin-right:11px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:30px}.cols article{background:#fffefa;border:1px solid #c5d1c8;border-radius:15px;padding:15px 19px;font-size:15.5px}.cols article p+p{margin-top:10px}
+.label{display:block;font-weight:bold;font-size:15px;color:#07685e;margin-bottom:4px}.cols article h2{font-size:21px}
+.capt{font-size:14px;color:#3f5957;line-height:1.5;margin-top:9px}
+.flow{background:#124d49;color:#fff;display:flex;padding:18px 22px;border-radius:12px;gap:22px;align-items:center;justify-content:space-between;font-size:18px;margin-bottom:18px}.flow b{color:#ffde82}
+.band{margin:12px 0 7px;font-size:20px}.testrow{display:grid;grid-template-columns:50px 250px 1fr;gap:16px;padding:12px 0;border-bottom:1px solid #bfd1c6;align-items:start}.testrow b{font-size:17px}.testrow span{color:#0a6054;font-weight:bold}.testrow p{font-size:16px}.links{font-size:14px;line-height:2;margin-top:12px}.links a{margin-right:12px}
+#price td,#price th{padding:7px 12px;font-size:15px}#price td{font-weight:400}#price td:first-child{font-weight:600}
+.timeline{display:flex;gap:12px;margin:15px 0 17px}.timeline>div{flex:1;background:#e5eee7;padding:13px 16px;font-size:15.5px;border-radius:10px}.timeline b{font-size:17px;display:block;margin-bottom:6px;color:#0c5a51}
+</style>
+<section><header><b><i></i>Obotok</b><span>01　／　LEAN CANVAS　　 2026.12.26</span></header>
+<div class="row"><h1>撮ったら、間に合ううちに思い出せる。</h1><div>家庭の紙や物の写真を、必要なときに取り出すカメラ。<br>顧客、価格、利用頻度は検証前の仮説。</div></div>
+<div class="canvas">
+<article class="tall"><h2><small>01</small>課題</h2><p>おたよりを撮っても、前の晩には準備が間に合わない。</p><p>家電の型番や期限を調べたいのに、写っている単語が浮かばない。</p><p>機種変更や原本の必要性が心配で、紙も写真もたまる。</p><h3>今の代替手段</h3>冷蔵庫の扉、家族へのメッセージ、標準メモ、予定表、紙のファイル。</article>
+<article><h2><small>04</small>解決策</h2>撮ると専用の棚に保存。文字と画像を残し、必要な準備を逆算する。本人が直した時刻・呼び名を次の同じ用事に生かす。</article>
+<article class="tall value"><h2><small>03</small>独自の価値提案</h2><p>思い出は写真に。<br>用事は、<br>間に合う時に。</p>「金曜の工作」を撮るだけ。水曜の買い物前に「牛乳パック、空けて洗っておこう」。<h3>ひとことで言うと</h3>冷蔵庫に貼った紙が、必要なときに声をかけてくれる。</article>
+<article><h2><small>09</small>模倣しにくい強み</h2>家庭の準備の早さと、写真にない呼び名の蓄積。長く使うと役立つかは未検証。持ち出し可。</article>
+<article class="tall"><h2><small>02</small>顧客</h2><p>紙のおたより、郵便物、日用品の期限が同じ家に集まり、家族の段取りを担う人。</p><h3>最初の利用者</h3>週に何枚も紙を受け取り、次の準備を夜に確認する、園児・小学生の保護者。<h3>支払う動機</h3>スマホをなくしても、家族の大事な記録を自分で取り戻せる安心感。</article>
+<article><h2><small>08</small>主要指標</h2>必要な物を間に合って用意できた割合。書類を見つける時間、余計な通知数、撮影後の追加入力率、復元の成功率も追う。</article>
+<article><h2><small>05</small>届け方</h2>「園 プリント 整理」などのストア検索。実物を使わない短いデモから、子育て家庭の試用と口コミへつなげる。</article>
+<article class="wide"><h2><small>07</small>コスト構造</h2><p>端末内処理を基本に、暗号化した画像・履歴の保管、復旧用の別コピー、転送・操作、決済、サポート、端末別の品質検証。保管原価は3ページで試算。</p></article>
+<article class="wide"><h2><small>06</small>収益の流れ</h2><p>無料は月30件まで端末に保存。両面・撮り直しは同じ1件。<br>有料は月280円または年2,400円。月間件数の上限を外し、5 GBのE2EEクラウド保管と機種変更時の復元を提供。</p></article>
+</div>
+<div class="btm">まず確かめること　　通知の本数が同じでも、家庭ごとに準備の時刻を変えると、間に合う用事が増えるか。</div>
+<footer><b>Obotok　／　事業仮説</b><span>初期市場は日本の子育て家庭を想定　　01 / 04</span></footer></section>
+<section><header><b><i></i>Obotok</b><span>02　／　暮らしの中の使い方</span></header>
+<div class="row"><h1>一枚の紙で、水曜と木曜にできること。</h1><div>撮影のたびに種類やタグを選ばせない。例外があるときだけ、保存した画像の該当箇所と一緒に知らせる。</div></div>
+<table><colgroup><col width="15%"><col width="30%"><col width="28%"><col width="27%"></colgroup>
+<tr><th>撮るもの</th><th>あとで見せる一言の例</th><th>次回に生かすこと</th><th>決めつけないこと</th></tr>
+<tr><td>園のおたより</td><td>水曜「金曜の工作に使う牛乳パックを洗って干そう」<br>木曜「乾いたら、かばんへ」</td><td>「前夜では遅かった」を選ぶと、次の空き容器の準備だけを早める。片づけた分は再通知しない。</td><td>雨天中止などの条件を先に示す。延期・クラス違い・裏面不足を見逃さない。</td></tr>
+<tr><td>役所・契約</td><td>「金曜必着。返信用封筒に入れる原本を確認」</td><td>郵送とオンライン提出を分ける。郵送に必要な余裕は本人の訂正を反映。添付物も同じ紙にひも付ける。</td><td>消印有効と必着を区別する。郵便の到着や提出完了を保証しない。原本は保管。</td></tr>
+<tr><td>家電・物の場所</td><td>「寝室のやつ」で、型番の拡大と置き場所が写る写真を並べる。</td><td>検索後に「これ」と確認した言葉を端末内の別名に。名前が印字されていなくても次回は探せる。</td><td>「撮影時は玄関の棚」と撮影日を返す。現時点の所在を断定しない。通常は通知なし。</td></tr>
+<tr><td>お菓子</td><td>「週末のおやつ候補。まだあれば、缶のクッキーから」</td><td>小袋を一つずつ登録せず、気になる箱だけ。食べたら一覧から外す。反応がなくても催促を重ねない。</td><td>賞味と消費を区別。未開封・表示どおりの保存が前提。開封後の安全や在庫を推測しない。</td></tr>
+</table>
+<div class="strip"><article><h2>撮った直後</h2>保存後はすぐ閉じていい。裏面参照や日付不明なら、その場で一言。後から撮り足せる。</article><article><h2>本人が直したとき</h2>「今回だけ」と「次も」を分ける。撮影日時、期限、通知日時を別々に保持する。変更理由を見て元に戻せる。</article><article><h2>出番が終わったら</h2>用事の面から外し、画像は検索に残す。履歴を消すと別名・調整も消せる。開封、準備、持参、提出は別々の状態。</article></div>
+<div class="btm">写真にない情報は、あとから推測で補わない。家電の正面と銘板、箱と期限の印字など、続けて撮った補足を同じ記録に束ねる。</div>
+<footer><b>Obotok　／　体験設計</b><span>時刻・通知文は架空の使用例。食品表示は農林水産省と消費者庁を参照　　02 / 04</span></footer></section>

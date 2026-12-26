@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; script-src 'sha256-RfnuNku0IOqrsVrdIzDeCqHXphI1tWzxsYJsYJyMslM='; base-uri 'none'; form-action 'none'">
+<title>Obotok 初期案の検討 · SHISAKU</title>
+<style>
+@font-face{font-family:Seed;src:url(../assets/LINESeedJP-Regular.woff2)}
+
+:root{--ink:#182e2b;--quiet:#566761;--line:#d6dad0;--green:#006855;--red:#a73317;--paper:#fbfaf5}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1440px;padding:0 clamp(16px,5vw,88px);font:16px/1.65 Seed,sans-serif;font-variant-numeric:tabular-nums;background:var(--paper);color:var(--ink);overflow-wrap:anywhere}
+button,a{font:inherit;color:inherit}
+a{color:var(--green);text-underline-offset:.24em;text-decoration-thickness:1px}
+button{appearance:none;border:none;padding:0;background:transparent;cursor:pointer}
+button:disabled{opacity:1;cursor:default}
+:focus-visible{outline:3px solid #aa6624;outline-offset:4px}
+a:hover,button:enabled:hover{color:var(--red)}
+h1,h2,h3,h4,p,dl,dd,figure,ol,ul{margin:0}
+h1,h2,h3,.finding,.overall{font-family:Georgia,"Yu Mincho","Hiragino Mincho ProN",serif;line-height:1.2;font-weight:500;letter-spacing:-.025em}
+:lang(ja) :is(h1,h2,h3,.finding){line-height:1.5;letter-spacing:0;font-weight:600}
+h1{font-size:clamp(2.25rem,4.25vw,4.6rem);text-wrap:balance}
+h2{font-size:clamp(1.5rem,2.2vw,2.15rem)}
+h3{font-size:1.55rem}
+h4,dt,.meta,figcaption,.muted,footer,thead{font-size:.8rem;color:var(--quiet)}
+h4,dt,.meta{font-weight:600;letter-spacing:.03em}
+h4{margin-bottom:.3rem;color:var(--green)}
+dl,.mast,.brand,.meta,.panel-head,footer,.axes li{display:flex;align-items:center}
+.mast,footer,.axes li{justify-content:space-between}
+.mast,.meta,.panel-head,footer{flex-wrap:wrap;gap:.8rem}
+.mast{padding:20px 0;border-bottom:2px solid}
+.brand{gap:.75rem;font-weight:800;letter-spacing:.22em}
+.meta{gap:1.2rem}
+#print{font-weight:600;color:var(--green)}
+#print:disabled{display:none}
+.hero{display:grid;grid-template-columns:2fr minmax(290px,1fr);gap:6%;align-items:center;padding:42px 0}
+.subject{font-size:.95rem;margin:.8rem 0 1.25rem;color:var(--quiet)}
+.summary{font-size:clamp(1.05rem,1.35vw,1.35rem);max-width:65ch}
+.notice{font-size:.9rem;color:var(--quiet);margin-top:.5rem}
+.score{border-left:1px solid var(--line);padding-left:clamp(20px,4vw,60px)}
+.overall{font-size:clamp(3rem,6vw,5.8rem);color:var(--green);line-height:1.15}
+dl{gap:1.25rem;flex-wrap:wrap}
+dd{font-weight:650;line-height:1.4}
+.score dl{margin-top:1rem}
+.critical{border-left:4px solid var(--red);padding:16px 20px;background:#f9ece3;color:#792813;margin-bottom:36px}
+.critical h2{font:700 .92rem/1.5 system-ui;letter-spacing:.03em;margin-bottom:4px}
+ul,ol{padding-left:1.25rem}
+li+li{margin-top:.6rem}
+.matrix{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:4%;border-top:1px solid;padding:28px 0 40px}
+.guidance{margin:.9rem 0 1.55rem;font-size:.9rem;color:var(--quiet)}
+table{width:100%;border-collapse:collapse;font-size:.94rem;text-align:right}
+td,th{padding:.75rem .4rem;border-bottom:1px solid var(--line)}
+thead th{font-weight:600}
+thead button{white-space:nowrap;min-height:28px}
+thead button:enabled span:after{content:" ↕"}
+[aria-sort=descending] button:enabled span:after{content:" ↓";color:var(--green)}
+[aria-sort=ascending] button:enabled span:after{content:" ↑";color:var(--green)}
+td:first-child,th:first-child{color:var(--quiet);font-size:.75rem;text-align:center}
+th:nth-child(2){text-align:left}
+tbody a{display:block;padding:.25rem 0}
+.status{font:600 .77rem/1.45 system-ui;white-space:nowrap;color:var(--green)}
+.reference{color:#9a4d0b}
+.held{color:var(--quiet)}
+.panel{scroll-margin-top:20px}
+.panel+.panel{border-top:1px solid var(--line);margin-top:2rem;padding-top:2rem}
+.panel-head{border-bottom:1px solid var(--line);padding-bottom:16px}
+.panel-head dl{margin-left:auto;text-align:right;gap:.9rem}
+figure{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 5%;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.radar{display:block;width:100%;max-width:320px;margin:auto;overflow:visible}
+.radar .grid{stroke:#c5cdc3;stroke-width:1;fill:none}
+.radar text{font:600 13px system-ui;text-anchor:middle;fill:var(--quiet)}
+.shape,.segment{fill:#00886b24;stroke:var(--green);stroke-width:2;stroke-linejoin:round}
+.radar circle{fill:var(--green);stroke:var(--paper);stroke-width:1.25}
+.axes{list-style:none;counter-reset:axis;padding:0;font-size:.85rem}
+.axes li{margin:0;gap:.5rem;counter-increment:axis;padding:5px 0}
+.axes li:before{content:counter(axis);font-size:.77rem;font-weight:650;color:var(--quiet)}
+.axes li span:last-child{margin-left:auto;text-align:right;white-space:nowrap;color:var(--quiet)}
+.axes b{color:var(--green)}
+figcaption{grid-column:1/-1}
+.reading,aside{padding-top:22px}
+.finding{font-size:1.4rem;line-height:1.45}
+.reading div,aside div{margin-top:1rem}
+aside{border-top:1px solid var(--line);margin-top:20px;font-size:.94rem}
+aside .muted{margin:.15rem 0 .5rem}
+.notes section{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:4%;padding:26px 0;border-top:1px solid var(--line)}
+.actions{color:var(--green)}
+.actions li::marker{font-weight:700}
+.versions{padding:0;list-style:none}
+.versions li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5rem}
+.versions li+li{border-top:1px solid var(--line);padding-top:1rem;margin-top:1rem}
+.versions p{grid-column:1/-1}
+.versions b{font-size:1.3rem;color:var(--green)}
+.impact{display:grid;grid-template-columns:1fr 1fr;gap:18px 32px}
+footer{padding:20px 0 40px;border-top:1px solid var(--ink)}
+@media screen {
+  .interactive .panel:not(.current){display:none}
+  .interactive .panel.current{margin:0;padding:0;border:none}
+  .interactive tbody tr:has([aria-current]){background:#e0eee7;box-shadow:inset 3px 0 var(--green)}
+  .interactive tbody tr{cursor:pointer}
+  .interactive tbody tr:hover{background:#ebefe6}
+}
+@media(max-width:1100px){
+  .matrix{grid-template-columns:minmax(0,1fr);gap:32px}
+  .panel-head{border-top:1px solid var(--line);padding-top:22px}
+}
+@media(max-width:760px){
+  .hero,.notes section{grid-template-columns:minmax(0,1fr);gap:18px}
+  .hero{padding:26px 0}
+  .score{padding:18px 0 0;border-top:1px solid var(--line);border-left:none;display:flex;align-items:center;flex-wrap:wrap;gap:12px;justify-content:space-between}
+  .score dl{margin:0}
+  dl{gap:.85rem}
+  .meta{gap:.5rem}
+}
+@media(max-width:570px){
+  body{font-size:15px}
+  figure,.impact{grid-template-columns:minmax(0,1fr)}
+  .radar{max-width:250px}
+  .panel-head dl{width:100%;text-align:left;justify-content:space-between;gap:.5rem}
+  .panel-head dt{font-size:.75rem}
+  .mast{padding:16px 0}
+  .meta{justify-content:space-between;width:100%}
+  td,th{padding:.7rem .22rem}
+  table,thead,.status{font-size:.76rem}
+  td:first-child,thead th:first-child{display:none}
+  thead button{white-space:normal}
+  .interactive tbody tr:has([aria-current]){box-shadow:none}
+  .critical{margin-bottom:24px}
+}
+@media print{
+  @page{margin:15mm}
+  body{padding:0;font-size:10pt;background:white}
+  .matrix,.notes section{display:block}
+  .ranking,.panel-head,h2{margin-bottom:12pt}
+  .hero{padding:18pt 0}
+  .panel-head{border-top:none}
+  .panel,figure,li,aside,.reading div,.critical,.impact div,tr{break-inside:avoid}
+  .panel-head,h2,h3,h4{break-after:avoid}
+  .radar{max-width:190pt}
+  #print,thead button span,.guidance{display:none}
+  a{text-decoration:none}
+}
+</style>
+</head>
+<body>
+<header class="mast">
+ <div class="brand">
+  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="#006855">
+   <path d="M1 16Q1 1 16 1V8Q8 8 8 16Z M16 1Q31 1 31 16H24Q24 8 16 8Z M31 16Q31 31 16 31V24Q24 24 24 16Z M16 31Q1 31 1 16H8Q8 24 16 24Z"/>
+   <path d="M16 9L23 16L16 23L9 16Z" fill="#a73317"/>
+  </svg>SHISAKU
+ </div>
+ <div class="meta">レビュー · クイック · 並列実行 · 0回議論 <button id="print" disabled>印刷 ↗</button></div>
+</header>
+<main>
+ <div class="hero">
+  <div><h1>Obotok 初期案の検討</h1><p class="subject">初期案「Obotok」の机上レビュー。iPhoneで家庭の紙・物を撮り、写真アプリを混ぜず自動で整理。目標は、通常は撮影のみ、後日必要な情報と行動を忘れず取り戻し、紙を減らすこと。案の仕様：保存後すぐ閉じられる。園の紙を例に「雨天は中止」など条件を併記、前夜に『明日の水遊び、タオルをかばんへ』と原文の切り抜きを1件。開封を完了と見なさない。家電は無通知で検索。『朝がいい』の選択や検索後に選んだ写真と言葉で次の同種の表示を変え、変更を戻せる。やり直し必須の入力なし。個人資料は端末内。裏面の不足、通知拒否、日付の曖昧さは例外表示。原本が必要・不明なら保管。復元できるコピーと全ページの明瞭さを確認した案内だけ、紙を手放す候補とする。未実装。最大の不確実性は、通知と手間の増減。採点対象はこの初期の設計。</p><p class="summary">時刻を一律に変えず、行動にかかる時間と原文の条件を優先する。撮影だけで済む設計を守る。</p></div>
+  <div class="score"><div><h4>総合点 · 共通点数の中央値</h4><div class="overall">74</div></div><dl><div><dt>有効</dt><dd>3 / 3</dd></div><div><dt>参考点</dt><dd>0</dd></div><div><dt>採点保留</dt><dd>0</dd></div><div><dt>最高点と最低点の差</dt><dd>3</dd></div></dl></div>
+ </div>
+ <section class="critical"><h2>重大な問題</h2><ul><li>確認なしで旧日程を使わない。紙の処分は人が決める。</li></ul></section>
+ <div class="matrix">
+  <section class="ranking">
+   <h2 id="ranking">評者別レビュー</h2><p class="guidance">評者名を選ぶと根拠を確認できます。順位は対象の共通点数順です。参考点と採点保留は順位に含めません。</p>
+   <table aria-labelledby="ranking">
+    <thead><tr><th scope="col">#</th><th scope="col">評者</th><th scope="col" aria-sort="descending"><button data-sort="score" disabled>共通点数<span aria-hidden="true"></span></button></th><th scope="col"><button data-sort="coverage" disabled>評価範囲<span aria-hidden="true"></span></button></th><th scope="col">判定</th></tr></thead>
+    <tbody><tr data-score="75" data-coverage="100"
+                data-status="valid">
+            <td>01</td><th scope="row"><a href="#review-0" aria-current="true">空海</a></th>
+            <td><strong>75</strong></td>
+            <td>100%</td><td><span class="status valid">有効</span></td></tr><tr data-score="74" data-coverage="100"
+                data-status="valid">
+            <td>02</td><th scope="row"><a href="#review-1">デカルト</a></th>
+            <td><strong>74</strong></td>
+            <td>100%</td><td><span class="status valid">有効</span></td></tr><tr data-score="72" data-coverage="100"
+                data-status="valid">
+            <td>03</td><th scope="row"><a href="#review-2">佐藤雅彦</a></th>
+            <td><strong>72</strong></td>
+            <td>100%</td><td><span class="status valid">有効</span></td></tr></tbody>
+   </table>
+  </section>
+  <div id="panels"><article id="review-0" class="panel" tabindex="-1" aria-labelledby="name-0">
+            <div class="panel-head">
+              <h3 id="name-0">空海</h3><span class="status valid">有効</span><dl><div><dt>初回</dt><dd>75</dd></div><div><dt>共通点数</dt><dd>75</dd></div><div><dt>評者別点数</dt><dd>70 · 参考点</dd></div><div><dt>評者別の評価範囲</dt><dd>60%</dd></div></dl>
+            </div>
+            <figure><svg class="radar" viewBox="0 0 260 260" aria-hidden="true"><polygon class="grid" points="130.00,31.00 207.40,68.27 226.52,152.03 172.95,219.20 87.05,219.20 33.48,152.03 52.60,68.27"/><polygon class="grid" points="130.00,55.75 188.05,83.71 202.39,146.52 162.22,196.90 97.78,196.90 57.61,146.52 71.95,83.71"/><polygon class="grid" points="130.00,80.50 168.70,99.14 178.26,141.01 151.48,174.60 108.52,174.60 81.74,141.01 91.30,99.14"/><polygon class="grid" points="130.00,105.25 149.35,114.57 154.13,135.51 140.74,152.30 119.26,152.30 105.87,135.51 110.65,114.57"/><path class="grid" d="M130 130 L130.00 31.00"/><text x="130.00" y="12.19" dy=".35em">1</text><path class="grid" d="M130 130 L207.40 68.27"/><text x="222.11" y="56.55" dy=".35em">2</text><path class="grid" d="M130 130 L226.52 152.03"/><text x="244.86" y="156.22" dy=".35em">3</text><path class="grid" d="M130 130 L172.95 219.20"/><text x="181.12" y="236.14" dy=".35em">4</text><path class="grid" d="M130 130 L87.05 219.20"/><text x="78.88" y="236.14" dy=".35em">5</text><path class="grid" d="M130 130 L33.48 152.03"/><text x="15.14" y="156.22" dy=".35em">6</text><path class="grid" d="M130 130 L52.60 68.27"/><text x="37.89" y="56.55" dy=".35em">7</text><polygon class="shape" points="130.00,40.90 186.76,84.73 200.78,146.16 158.64,189.46 92.77,207.30 72.09,143.22 83.56,92.96"/><circle cx="130.00" cy="40.90" r="4"/><circle cx="186.76" cy="84.73" r="4"/><circle cx="200.78" cy="146.16" r="4"/><circle cx="158.64" cy="189.46" r="4"/><circle cx="92.77" cy="207.30" r="4"/><circle cx="72.09" cy="143.22" r="4"/><circle cx="83.56" cy="92.96" r="4"/></svg><ol class="axes"><li><span>本質的価値</span><span><b>18</b> / 20</span></li><li><span>一貫性</span><span><b>11</b> / 15</span></li><li><span>使いやすさ</span><span><b>11</b> / 15</span></li><li><span>幸福</span><span><b>10</b> / 15</span></li><li><span>自律性・倫理</span><span><b>13</b> / 15</span></li><li><span>独創性</span><span><b>6</b> / 10</span></li><li><span>持続可能性</span><span><b>6</b> / 10</span></li></ol>
+              <figcaption>各軸は配点に対する得点の割合です。評価不能の項目は線をつなぎません。</figcaption>
+            </figure>
+            <div class="reading">
+              <h4>D · 現代への応用</h4>
+              <p class="finding">開封と準備完了を分け、条件と原文を添えるのはよい。ただし前夜に「明日の水遊び、タオルをかばんへ」だけが目に入ると、朝の雨で中止になる予定を開催確定と読める。通知の先頭を「水遊びは雨天中止。今夜はタオルを準備」に変える。初見の保護者に現案と変更案を分けて見せ、短いプレビューだけの場合と原文まで開いた場合で、今夜することと朝に雨ならどうするかを尋ねる。誤認が減らず準備忘れが増えるなら変更を退ける。</p>
+              <div><h4>対象の観察</h4><p>A『声字実相義』大正蔵77巻、T2429、402c23–29。色が受け手に応じて迷いにも悟りにも通じると説く。D　同じ案内でも前夜の準備指示を翌日の開催確定と読む可能性に着目した。</p></div><div><h4>判断の理由</h4><p>行動は具体的だが、通知の一文だけでは開催条件を判断できない。例外の直し方と繰り返し使う際の確認負担が不明で、学習機能の効果も未検証。合図の間や感覚別の区別は資料不足で保留。</p></div><details><summary>評者別点数 · 評価範囲 60%</summary><ol><li>What does a single cue mean? / 一つの合図が何を意味するか · <b>15 / 20</b></li><li>Timing and distinction / 長短や間で区別できるか · <b>— / 20</b></li><li>Agreement across senses / 感覚ごとの手掛かりが整合するか · <b>— / 20</b></li><li>Action, words and attention / 動作・言葉・注意がかみ合うか · <b>14 / 20</b></li><li>Interpretations in context / 状況による受け取り方の差に対応するか · <b>13 / 20</b></li></ol></details>
+            </div>
+            <aside><h4>A · 出典</h4><strong><a href="https://21dzk.l.u-tokyo.ac.jp/SAT/ddb-sat2.php?kaeri=&amp;mode=detail&amp;nonum=&amp;useid=2429_,77,0402" target="_blank" rel="noopener noreferrer">空海 / Kūkai, 声字実相義 / Shōji jissō gi ↗</a></strong><p class="muted">大正新脩大藏經 / Taishō canon, SAT DB, kanbun · T2429, vol. 77, 402c23–29</p><p>The verse and gloss allow forms to occasion confusion or awakening depending on the perceiver. / 色が受け手に応じて迷いにも悟りにも通じると説く。</p><div><h4>原典検証</h4><p>SAT本文 402c24・27、403c10–15を確認。色は色彩に限らず形・動作も含む。 https://21dzk.l.u-tokyo.ac.jp/SAT/ddb-sat2.php?kaeri=&amp;mode=detail&amp;nonum=&amp;useid=2429_,77,0402</p></div></aside>
+        </article><article id="review-1" class="panel" tabindex="-1" aria-labelledby="name-1">
+            <div class="panel-head">
+              <h3 id="name-1">デカルト</h3><span class="status valid">有効</span><dl><div><dt>初回</dt><dd>74</dd></div><div><dt>共通点数</dt><dd>74</dd></div><div><dt>評者別点数</dt><dd>73</dd></div><div><dt>評者別の評価範囲</dt><dd>100%</dd></div></dl>
+            </div>
+            <figure><svg class="radar" viewBox="0 0 260 260" aria-hidden="true"><polygon class="grid" points="130.00,31.00 207.40,68.27 226.52,152.03 172.95,219.20 87.05,219.20 33.48,152.03 52.60,68.27"/><polygon class="grid" points="130.00,55.75 188.05,83.71 202.39,146.52 162.22,196.90 97.78,196.90 57.61,146.52 71.95,83.71"/><polygon class="grid" points="130.00,80.50 168.70,99.14 178.26,141.01 151.48,174.60 108.52,174.60 81.74,141.01 91.30,99.14"/><polygon class="grid" points="130.00,105.25 149.35,114.57 154.13,135.51 140.74,152.30 119.26,152.30 105.87,135.51 110.65,114.57"/><path class="grid" d="M130 130 L130.00 31.00"/><text x="130.00" y="12.19" dy=".35em">1</text><path class="grid" d="M130 130 L207.40 68.27"/><text x="222.11" y="56.55" dy=".35em">2</text><path class="grid" d="M130 130 L226.52 152.03"/><text x="244.86" y="156.22" dy=".35em">3</text><path class="grid" d="M130 130 L172.95 219.20"/><text x="181.12" y="236.14" dy=".35em">4</text><path class="grid" d="M130 130 L87.05 219.20"/><text x="78.88" y="236.14" dy=".35em">5</text><path class="grid" d="M130 130 L33.48 152.03"/><text x="15.14" y="156.22" dy=".35em">6</text><path class="grid" d="M130 130 L52.60 68.27"/><text x="37.89" y="56.55" dy=".35em">7</text><polygon class="shape" points="130.00,40.90 186.76,84.73 200.78,146.16 158.64,189.46 92.77,207.30 72.09,143.22 91.30,99.14"/><circle cx="130.00" cy="40.90" r="4"/><circle cx="186.76" cy="84.73" r="4"/><circle cx="200.78" cy="146.16" r="4"/><circle cx="158.64" cy="189.46" r="4"/><circle cx="92.77" cy="207.30" r="4"/><circle cx="72.09" cy="143.22" r="4"/><circle cx="91.30" cy="99.14" r="4"/></svg><ol class="axes"><li><span>本質的価値</span><span><b>18</b> / 20</span></li><li><span>一貫性</span><span><b>11</b> / 15</span></li><li><span>使いやすさ</span><span><b>11</b> / 15</span></li><li><span>幸福</span><span><b>10</b> / 15</span></li><li><span>自律性・倫理</span><span><b>13</b> / 15</span></li><li><span>独創性</span><span><b>6</b> / 10</span></li><li><span>持続可能性</span><span><b>5</b> / 10</span></li></ol>
+              <figcaption>各軸は配点に対する得点の割合です。評価不能の項目は線をつなぎません。</figcaption>
+            </figure>
+            <div class="reading">
+              <h4>D · 現代への応用</h4>
+              <p class="finding">原文と条件を添え、開封と準備完了を分ける点は妥当。ただし園が「水遊びは金曜に延期」と再配布した場合、旧案内の日時も持ち物も正しく読めたまま、木曜分の通知だけが誤り得る。同じ行事の案内が食い違ったら、旧日程の断定を保留し、両方の該当箇所と「日程を確認」を一件にまとめる。試験では同じ組の新旧紙を撮影順だけ逆にして比較する。順序で採用日が変わるか、別クラスの同名行事まで消えたら変更案を退ける。</p>
+              <div><h4>対象の観察</h4><p>A『省察』第四省察、判断の保留と偶然に正しい判断を論じる段落。不明な事柄に同意し、偶然正解しても判断の仕方は正当化されない。D　各紙の記載と、今も有効な予定とを分け、後者を確定できなくても原文の照合は可能にする。</p></div><div><h4>判断の理由</h4><p>裏面不足や日付の曖昧さは区別できるが、複数の明瞭な紙が矛盾したときの訂正手順と予約済み通知の扱いは未記載。繰り返し利用で確認の手間が減るかも未検証。</p></div><details><summary>評者別点数 · 評価範囲 100%</summary><ol><li>Basis of the claim / 主張の根拠 · <b>16 / 20</b></li><li>Separable difficulties / 困難の分割 · <b>14 / 20</b></li><li>Order of dependencies / 前提と結論の順序 · <b>17 / 20</b></li><li>Coverage of exceptions / 例外の網羅 · <b>10 / 20</b></li><li>Judgment under uncertainty / 不確かな状況での判断 · <b>16 / 20</b></li></ol></details>
+            </div>
+            <aside><h4>A · 出典</h4><strong><a href="https://fr.wikisource.org/wiki/M%C3%A9ditations_m%C3%A9taphysiques/M%C3%A9ditation_quatri%C3%A8me" target="_blank" rel="noopener noreferrer">Méditations métaphysiques / Meditations on First Philosophy / 省察 ↗</a></strong><p class="muted">French version, V. Cousin, Œuvres I (1824), pp. 293–308, Wikisource rev. 1837137 · Méditation IV, withholding judgment and accidentally judging truly / 第四省察 判断の保留と偶然に正しい判断</p><p>A lucky true judgment can still misuse the will when the matter is unclear. Withhold assent in that case. / 不明な事柄を偶然正しく判断しても意志の誤用になり得る。その場合は判断を控える。</p><div><h4>原典検証</h4><p>Cousin 仏訳 1824年 第1巻『第四省察』Or, si je m’abstiens の段落。偶然真でも判断方法の誤りという解釈と合致。 https://fr.wikisource.org/wiki/M%C3%A9ditations_m%C3%A9taphysiques/M%C3%A9ditation_quatri%C3%A8me</p></div></aside>
+        </article><article id="review-2" class="panel" tabindex="-1" aria-labelledby="name-2">
+            <div class="panel-head">
+              <h3 id="name-2">佐藤雅彦</h3><span class="status valid">有効</span><dl><div><dt>初回</dt><dd>72</dd></div><div><dt>共通点数</dt><dd>72</dd></div><div><dt>評者別点数</dt><dd>61.8 · 参考点</dd></div><div><dt>評者別の評価範囲</dt><dd>55%</dd></div></dl>
+            </div>
+            <figure><svg class="radar" viewBox="0 0 260 260" aria-hidden="true"><polygon class="grid" points="130.00,31.00 207.40,68.27 226.52,152.03 172.95,219.20 87.05,219.20 33.48,152.03 52.60,68.27"/><polygon class="grid" points="130.00,55.75 188.05,83.71 202.39,146.52 162.22,196.90 97.78,196.90 57.61,146.52 71.95,83.71"/><polygon class="grid" points="130.00,80.50 168.70,99.14 178.26,141.01 151.48,174.60 108.52,174.60 81.74,141.01 91.30,99.14"/><polygon class="grid" points="130.00,105.25 149.35,114.57 154.13,135.51 140.74,152.30 119.26,152.30 105.87,135.51 110.65,114.57"/><path class="grid" d="M130 130 L130.00 31.00"/><text x="130.00" y="12.19" dy=".35em">1</text><path class="grid" d="M130 130 L207.40 68.27"/><text x="222.11" y="56.55" dy=".35em">2</text><path class="grid" d="M130 130 L226.52 152.03"/><text x="244.86" y="156.22" dy=".35em">3</text><path class="grid" d="M130 130 L172.95 219.20"/><text x="181.12" y="236.14" dy=".35em">4</text><path class="grid" d="M130 130 L87.05 219.20"/><text x="78.88" y="236.14" dy=".35em">5</text><path class="grid" d="M130 130 L33.48 152.03"/><text x="15.14" y="156.22" dy=".35em">6</text><path class="grid" d="M130 130 L52.60 68.27"/><text x="37.89" y="56.55" dy=".35em">7</text><polygon class="shape" points="130.00,45.85 181.60,88.85 200.78,146.16 158.64,189.46 95.64,201.36 72.09,143.22 83.56,92.96"/><circle cx="130.00" cy="45.85" r="4"/><circle cx="181.60" cy="88.85" r="4"/><circle cx="200.78" cy="146.16" r="4"/><circle cx="158.64" cy="189.46" r="4"/><circle cx="95.64" cy="201.36" r="4"/><circle cx="72.09" cy="143.22" r="4"/><circle cx="83.56" cy="92.96" r="4"/></svg><ol class="axes"><li><span>本質的価値</span><span><b>17</b> / 20</span></li><li><span>一貫性</span><span><b>10</b> / 15</span></li><li><span>使いやすさ</span><span><b>11</b> / 15</span></li><li><span>幸福</span><span><b>10</b> / 15</span></li><li><span>自律性・倫理</span><span><b>12</b> / 15</span></li><li><span>独創性</span><span><b>6</b> / 10</span></li><li><span>持続可能性</span><span><b>6</b> / 10</span></li></ol>
+              <figcaption>各軸は配点に対する得点の割合です。評価不能の項目は線をつなぎません。</figcaption>
+            </figure>
+            <div class="reading">
+              <h4>D · 現代への応用</h4>
+              <p class="finding">園の紙には前夜の通知、家電には検索と、資料によって扱いが変わる。「朝がいい」を選ぶと次の同種の表示が変わるが、何を同種とするかが見えない。水遊びのタオルは朝で間に合っても、遠足の保冷剤は前夜に凍らせる必要がある。両方を園の持ち物として朝に回すと、通知が届いても間に合わない。</p>
+              <div><h4>対象の観察</h4><p>CINRA対談（2020年3月31日）佐藤雅彦の冷蔵庫のスイッチの回想。扉を閉めた後の消灯の仕組みを手掛かりから推理した体験を語る。D　選択の影響範囲を見せ、次回の挙動を推測できるかを試す。</p></div><div><h4>判断の理由</h4><p>撮影後すぐ閉じられ、原文に戻れる点は強い。一方、変更の範囲を予測できなければ、取り消す機会も逃す。通知の負担軽減や発見の喜びは未検証。選択時に「水遊びの持ち物だけ、次回から朝」と対象を示す。現案と変更案で、次の案内の準備期限だけを変え、通知時刻の予想と準備漏れを比較する。予想が改善せず、漏れも減らなければ変更を退ける。</p></div><details><summary>評者別点数 · 評価範囲 55%</summary><ol><li>Is the method itself new? / 作り方そのものに新しさがあるか · <b>12 / 20</b></li><li>Is discovery rewarding? / 自分で発見する喜びがあるか · <b>— / 20</b></li><li>Has redundant explanation been removed? / 余計な説明を省けているか · <b>11 / 15</b></li><li>Is the structure interesting in itself? / 構造そのものに面白さがあるか · <b>— / 15</b></li><li>Can people move between abstract and concrete? / 抽象と具体を行き来できるか · <b>5 / 10</b></li><li>Can the senses or body convey the idea? / 身体や感覚を通して理解できるか · <b>6 / 10</b></li><li>Does it invite a voluntary try? / 思わず試したくなるか · <b>— / 10</b></li></ol></details>
+            </div>
+            <aside><h4>A · 出典</h4><strong><a href="https://www.cinra.net/article/interview-202003-mediaarts_myhrt" target="_blank" rel="noopener noreferrer">CINRA, 佐藤雅彦とユーフラテスの独創的表現の裏側。表現以前の探求 ↗</a></strong><p class="muted">CINRA interview, 2020-03-31, JA. Only remarks marked 佐藤雅彦. · 佐藤雅彦 / Masahiko Sato, 冷蔵庫と解の公式の回想 / refrigerator switch anecdote and following examples</p><p>He recalls inferring how a hidden light turns off and finding beauty in procedures, including a mathematical formula. / 見えない消灯の仕組みを推理した喜びと、数式などの手順に感じた美しさを語る。</p><div><h4>原典検証</h4><p>CINRA対談の「表現以前」の発見を扱う箇所を確認。扉の突起と消灯の関係を推理した回想。 https://www.cinra.net/article/interview-202003-mediaarts_myhrt</p></div></aside>
+        </article></div>
+ </div>
+ <div class="notes"><section class=""><h2>合意点</h2><ul><li>通知の有無だけでは準備できたか確認できない。</li></ul></section><section class=""><h2>対立点</h2><ul><li>短い通知でも適用条件を落とせない。好みの適用範囲が広いほど手間と誤りが増え得る。</li></ul></section><section class=""><h2>少数意見</h2><ul><li>変更前後の紙がどちらも読める場合も、予定の確定を保留する必要がある。</li></ul></section><section class="actions"><h2>優先する改善案</h2><ol><li>凍らせる物と持参する物を分ける。</li><li>中止条件を通知の冒頭に置く。</li><li>改訂の競合を一件に束ね、順番を入れ替えても同じになるか試す。</li></ol></section><section class=""><h2>人間とAIへの影響</h2><div class="impact"><div><h4>人間の使いやすさ</h4><p>撮影後の入力を省く。判断が必要な例外に絞る。</p></div><div><h4>AIの処理しやすさ</h4><p>原文の行、対象、行動、期限を別々に点検する。</p></div><div><h4>能力の拡張</h4><p>段取りを任せたときに自分で変化に気づきにくくなる可能性がある。</p></div><div><h4>本人の判断機会</h4><p>捨てる、提出する、共有する、学習を続ける判断は本人に残す。</p></div></div></section></div>
+</main>
+<footer><strong>SHISAKU</strong><span>評者名は視点の出所を示します。対象の評価はAIによる現代への応用です。</span></footer>
+<script>
+"use strict";
+const body = document.querySelector("tbody");
+const links = Array.from(body.querySelectorAll("a"));
+function select(link, jump) {
+  const panel = document.getElementById(link.hash.slice(1));
+  links.forEach(item => item.removeAttribute("aria-current"));
+  link.setAttribute("aria-current", "true");
+  document.querySelectorAll(".panel").forEach(item => item.classList.toggle("current", item === panel));
+  if (jump) {
+    panel.focus({preventScroll: true});
+    const top = panel.getBoundingClientRect().top;
+    if (top < -20 || top > window.innerHeight * .55) panel.scrollIntoView({block:"start"});
+  }
+}
+select(links.find(a => a.hash === location.hash) || links[0], false);
+document.documentElement.classList.add("interactive");
+body.addEventListener("click", event => {
+  const row = event.target.closest("tr");
+  if (!row || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  select(row.querySelector("a"), true);
+});
+const rankOrder = ["valid", "reference", "held"];
+document.querySelectorAll("[data-sort]").forEach(button => {
+  button.disabled = false;
+  button.addEventListener("click", () => {
+    const th = button.parentElement;
+    const key = button.dataset.sort;
+    const asc = th.getAttribute("aria-sort") === "descending";
+    document.querySelectorAll("[aria-sort]").forEach(item => item.removeAttribute("aria-sort"));
+    th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+    const rows = Array.from(body.rows);
+    rows.sort((a, b) => {
+      const x = a.dataset, y = b.dataset;
+      return rankOrder.indexOf(x.status) - rankOrder.indexOf(y.status)
+        || (asc ? 1 : -1) * (Number(x[key]) - Number(y[key]));
+    });
+    body.append(...rows);
+  });
+});
+const printButton = document.getElementById("print");
+printButton.disabled = false;
+printButton.addEventListener("click", () => window.print());
+</script>
+</body>
+</html>

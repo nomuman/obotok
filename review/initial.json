@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "title": "",
+  "subject": "",
+  "lang": "ja",
+  "mode": "quick",
+  "operation": "review",
+  "panel": [
+    "sato",
+    "kukai",
+    "descartes"
+  ],
+  "execution": "simulation",
+  "rounds": 0,
+  "summary": "",
+  "agreements": [],
+  "minority": [],
+  "tensions": [],
+  "actions": [],
+  "critical": [],
+  "impact": [
+    "",
+    "",
+    "",
+    ""
+  ],
+  "reviews": [
+    {
+      "id": "sato",
+      "worker": "",
+      "scores": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "initial": null,
+      "change": "",
+      "personal_scores": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "finding": "",
+      "reason": "",
+      "evidence": "",
+      "source_id": "",
+      "checked": false,
+      "verifier": "",
+      "verification": ""
+    },
+    {
+      "id": "kukai",
+      "worker": "",
+      "scores": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "initial": null,
+      "change": "",
+      "personal_scores": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "finding": "",
+      "reason": "",
+      "evidence": "",
+      "source_id": "",
+      "checked": false,
+      "verifier": "",
+      "verification": ""
+    },
+    {
+      "id": "descartes",
+      "worker": "",
+      "scores": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "initial": null,
+      "change": "",
+      "personal_scores": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "finding": "",
+      "reason": "",
+      "evidence": "",
+      "source_id": "",
+      "checked": false,
+      "verifier": "",
+      "verification": ""
+    }
+  ]
+}
