@@ -29,6 +29,12 @@ struct ObotokApp: App {
     @StateObject private var family = FamilyStore.shared
 
     init() {
+        #if DEBUG && targetEnvironment(simulator)
+        // Exercise a cold shortcut launch without triggering an external URL prompt.
+        if let destination = ProcessInfo.processInfo.environment["OBOTOK_TEST_ENTRY"] {
+            ObotokEntry.request(destination)
+        }
+        #endif
         let bar = UINavigationBarAppearance()
         bar.configureWithDefaultBackground()
         if let face = UIFont(name: "LINESeedJPApp_TTF-Regular", size: 17) {
@@ -130,7 +136,7 @@ struct CameraHome: View {
                             FamilyShareButton(store: family, id: page.id, onPresentationChange: { isOpen in
                                 familyPickerOpen = isOpen
                                 if !isOpen { toast = UUID() }
-                            }) { try Data(contentsOf: url) }
+                            }, file: url)
                                 .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                         }
                     }

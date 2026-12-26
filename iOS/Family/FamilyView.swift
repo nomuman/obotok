@@ -5,11 +5,11 @@ import UIKit
 
 typealias FamilyImport = @MainActor (Data) async throws -> Void
 
-// Capture the page and its loader together at tap time. A camera callback or
+// Capture the page and its file URL together at tap time. A camera callback or
 // a change of the current page must not silently change the outgoing image.
 private struct FamilySelection: Identifiable {
     let id: UUID
-    let load: @Sendable () throws -> Data
+    let file: URL
 }
 
 private struct PreparedPhoto {
@@ -23,16 +23,16 @@ struct FamilyShareButton: View {
     @ObservedObject var store: FamilyStore
     let id: UUID
     var onPresentationChange: ((Bool) -> Void)? = nil
-    let load: @Sendable () throws -> Data
+    let file: URL
     @State private var choosing: FamilySelection? = nil
 
     var body: some View {
         Button("この写真を共有", systemImage: "square.and.arrow.up") {
             onPresentationChange?(true)
-            choosing = FamilySelection(id: id, load: load)
+            choosing = FamilySelection(id: id, file: file)
         }
         .sheet(item: $choosing, onDismiss: { onPresentationChange?(false) }) { selection in
-            FamilyView(store: store, id: selection.id, load: selection.load)
+            FamilyView(store: store, id: selection.id, file: selection.file)
                 .labelStyle(.automatic)
                 .foregroundStyle(.primary)
                 .font(.seed(.body))
@@ -46,7 +46,7 @@ struct FamilyView: View {
     @ObservedObject var store: FamilyStore
     private let importPhoto: FamilyImport?
     private let outgoing: UUID?
-    private let load: (@Sendable () throws -> Data)?
+    private let file: URL?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -69,14 +69,14 @@ struct FamilyView: View {
         self.store = store
         self.importPhoto = importPhoto
         outgoing = nil
-        load = nil
+        file = nil
     }
 
-    fileprivate init(store: FamilyStore, id: UUID, load: @escaping @Sendable () throws -> Data) {
+    fileprivate init(store: FamilyStore, id: UUID, file: URL) {
         self.store = store
         importPhoto = nil
         outgoing = id
-        self.load = load
+        self.file = file
     }
 
     var body: some View {
@@ -191,10 +191,10 @@ struct FamilyView: View {
     }
 
     private func preparePreview() async {
-        guard let outgoing, let load, prepared?.id != outgoing else { return }
+        guard let outgoing, let file, prepared?.id != outgoing else { return }
         previewFailed = false
         do {
-            let image = try await FamilyImage.prepare(load)
+            let image = try await FamilyImage.prepare { try Data(contentsOf: file) }
             guard !Task.isCancelled else { return }
             guard let photo = UIImage(data: image.data), let thumbnail = UIImage(data: image.thumbnail)
             else { throw FamilyIssue.image }

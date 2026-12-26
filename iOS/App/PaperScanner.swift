@@ -82,7 +82,7 @@ private struct DocumentCamera: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
 
     @MainActor
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+    final class Coordinator: NSObject, @preconcurrency VNDocumentCameraViewControllerDelegate {
         let result: Handler
         init(_ result: @escaping Handler) { self.result = result }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController,

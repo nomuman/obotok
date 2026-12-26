@@ -30,7 +30,7 @@ struct DetailView: View {
                         }
                         ToolbarItem(placement: .topBarTrailing) {
                             let url = ArchiveStore.fileURL(for: page)
-                            FamilyShareButton(store: family, id: page.id) { try Data(contentsOf: url) }
+                            FamilyShareButton(store: family, id: page.id, file: url)
                         }
                     }
                     .sheet(isPresented: $editingReminder) {
