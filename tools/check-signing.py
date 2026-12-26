@@ -12,7 +12,7 @@ def require(ok, message):
 
 def signed_entitlements(bundle):
     subprocess.run(['codesign', '--verify', '--strict', str(bundle)], check=True)
-    data = subprocess.check_output(['codesign', '-d', '--entitlements', ':-', str(bundle)])
+    data = subprocess.check_output(['codesign', '-d', '--xml', '--entitlements', '-', str(bundle)])
     return plistlib.loads(data)
 
 
@@ -47,14 +47,15 @@ def inspect(app, team, bundle, entitlements=signed_entitlements):
     print('Verified signed application and three extensions:', bundle, *version)
 
 
-def options(team):
+def options(team, internal_only=False):
     return dict(method='app-store-connect', destination='upload', signingStyle='automatic',
                 teamID=team, iCloudContainerEnvironment='Production',
-                manageAppVersionAndBuildNumber=True, uploadSymbols=True,
-                testFlightInternalTestingOnly=False)
+                manageAppVersionAndBuildNumber=not internal_only, uploadSymbols=True,
+                testFlightInternalTestingOnly=internal_only)
 
 
 if __name__ == '__main__':
-    application, team_id, bundle_id, destination = sys.argv[1:]
+    application, team_id, bundle_id, destination, *flags = sys.argv[1:]
+    require(flags in ([], ['--internal-only']), 'Unexpected export option')
     inspect(Path(application), team_id, bundle_id)
-    Path(destination).write_bytes(plistlib.dumps(options(team_id)))
+    Path(destination).write_bytes(plistlib.dumps(options(team_id, internal_only=bool(flags))))

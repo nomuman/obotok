@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 case "${1:-}" in
-  --archive-only|--upload|"") ;;
-  *) echo "Usage: tools/testflight.command [--archive-only|--upload]" >&2; exit 2 ;;
+  --archive-only|--upload|--upload-internal|"") ;;
+  *) echo "Usage: tools/testflight.command [--archive-only|--upload|--upload-internal]" >&2; exit 2 ;;
 esac
 if [[ "$(uname -s)" != Darwin ]] || ! command -v xcodebuild >/dev/null; then
   echo "Apple DeveloperにサインインしたMacから実行してください。" >&2
@@ -43,17 +43,21 @@ xcodebuild "${project[@]}" -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" \
   -archivePath "$archive" archive | tee "$out/build.log"
 app="$archive/Products/Applications/Obotok.app"
 python3 iOS/Tests/check-intents.py "$app" "$out/build.log"
-python3 tools/check-signing.py "$app" "$team" "$bundle" "$out/ExportOptions.plist"
+check=(python3 tools/check-signing.py "$app" "$team" "$bundle" "$out/ExportOptions.plist")
+if [[ "${1:-}" == --upload-internal ]]; then
+  check+=(--internal-only)
+fi
+"${check[@]}"
 if [[ "${1:-}" == --archive-only ]]; then
   echo "署名済みアーカイブを作成しました。アップロードは行っていません。"
   exit 0
 fi
-if [[ "${1:-}" != --upload ]]; then
+if [[ "${1:-}" != --upload && "${1:-}" != --upload-internal ]]; then
   echo "App Store ConnectのObotokにアップロードします。一般公開とテスターへの個別招待は行いません。"
   read -r -p "続けるには upload と入力してください  " action
   [[ "$action" == upload ]] || exit 0
 fi
 xcodebuild -exportArchive -allowProvisioningUpdates -archivePath "$archive" \
   -exportOptionsPlist "$out/ExportOptions.plist" -exportPath "$out/Export"
-echo "Appleへのアップロードが完了しました。処理状況と外部テストの審査をApp Store Connectで確認してください。"
+echo "Appleへのアップロードが完了しました。処理状況とテストグループをApp Store Connectで確認してください。"
 open 'https://appstoreconnect.apple.com/apps' || true

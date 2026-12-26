@@ -50,6 +50,14 @@ class TestArchive(unittest.TestCase):
         self.assertEqual(options['iCloudContainerEnvironment'], 'Production')
         self.assertEqual(options['destination'], 'upload')
         self.assertFalse(options['testFlightInternalTestingOnly'])
+        self.assertTrue(options['manageAppVersionAndBuildNumber'])
+
+    def test_internal_export_keeps_the_checked_build_number(self):
+        options = signing.options(self.team, internal_only=True)
+        self.assertEqual(options['iCloudContainerEnvironment'], 'Production')
+        self.assertEqual(options['destination'], 'upload')
+        self.assertTrue(options['testFlightInternalTestingOnly'])
+        self.assertFalse(options['manageAppVersionAndBuildNumber'])
 
     def test_unrelated_signing_team(self):
         self.profiles[self.widgets]['com.apple.developer.team-identifier'] = 'EXAMPLE002'
