@@ -2,12 +2,25 @@
 
 本人はTestFlightの内部テスト、家族はメールで招待した外部テストを使います。家族に開発チームの権限を渡す必要はありません。テストアプリの招待と、写真を共有するiCloudの招待は別々です。
 
+## iPhoneで最初の1枚を試す
+
+1. iOS 18以降のiPhoneに[AppleのTestFlight](https://apps.apple.com/jp/app/testflight/id899247664)を入れます。
+2. 同じiPhoneで招待メールを開き、TestFlightで招待を承諾してObotokをインストールします。すでに承諾している場合はTestFlightの一覧からObotokを開きます。
+3. カメラを許可し、架空の予定を書いた紙を1枚撮ります。保存の合図を確認したらアプリを開き直し、右下の検索から紙に書いた言葉を探します。認識に時間がかかる場合は少し待ってください。
+4. 一人で試す場合はここまでです。家族を招待するまで写真を共有する操作は必要ありません。アプリを削除すると手元の記録も消えるため、原本は残してください。
+
+## 再開時に確認すること
+
+- まず配布先チームと本体のBundle IDを照合し、App Store Connectの「TestFlight」でビルドとアップロード履歴の両方を確認します。アップロードが進行中、またはAppleで処理中の場合は再送せず、同じバージョンとビルド番号の処理結果を待ちます。
+- 有効なビルドがあれば、そのビルドの輸出コンプライアンスと内部グループへの割り当て、本人の招待状態を確認します。メールが届かないときはテスターの招待を再送します。本人の内部テストだけなら外部審査への提出は不要です。
+- 署名プロファイルのApp GroupsやiCloud Containersが空の場合は、Apple DeveloperのIdentifiersでグループとコンテナを作成し、各App IDの「Configure」で割り当てて保存します。機能のチェックだけでは関連付けは完了しません。再度アーカイブして署名を検査します。
+
 ## 初回に必要な設定
 
-1. Xcode 26.6の「Settings → Accounts」で、配布に使うApple Developer Programのアカウントにサインインします。[メンバーシップの詳細](https://developer.apple.com/account/)から個人プロジェクトのTeam IDを確認します。
+1. Xcode 26.6の「Settings → Accounts」で、配布に使うApple Developer Programのアカウントにサインインします。[メンバーシップの詳細](https://developer.apple.com/account/)から配布先チームのTeam IDを確認します。
 2. [識別子](https://developer.apple.com/account/resources/identifiers/list)で、[本体と拡張の4つのID](../iOS/README.md#署名して実機で動かす)と機能を確認します。既定の本体IDは `jp.nomuman.obotok`、拡張の末尾は `.share`、`.widgets`、`.locked`。本体・共有・ウィジェットに `group.jp.nomuman.obotok`、本体にCloudKitの `iCloud.jp.nomuman.obotok` を関連付けます。ほかのIDを使う場合は、各IDとローカル設定を同じベースに合わせます。
 3. [App Store Connectのアプリ](https://appstoreconnect.apple.com/apps)で同じバンドルIDのレコードを確認します。未作成なら「＋ → 新規アプリ」でiOS、Obotok、日本語、本体のバンドルIDを選択します。SKUの例は `obotok-ios-001`。重複するレコードは作りません。
-4. [CloudKit Console](https://icloud.developer.apple.com/)で自分のObotokコンテナを開きます。開発側の `FamilyPhoto` に `photo`（Asset）と `thumbnail`（Bytes）を用意します。実機で開発版を使って架空の写真を送る方法でも作成できます。家族テストの前に変更差分と権限を確認し、スキーマをProductionに反映します。実際の個人写真をサンプルに使う必要はありません。
+4. [CloudKit Console](https://icloud.developer.apple.com/)で自分のObotokコンテナを開きます。開発側の `FamilyPhoto` に `photo`（Asset）と `thumbnail`（Bytes）を用意します。実機で開発版を使って架空の写真を送る方法でも作成できます。家族共有はプライベートと共有データベースを使います。公開データベースの `FamilyPhoto` に対する読み取り・作成・書き込み権限を外し、家族テストの前に変更差分を確認して、スキーマをProductionに反映します。実際の個人写真をサンプルに使う必要はありません。
 
 ## Macからアップロード
 
