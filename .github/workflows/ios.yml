@@ -8,13 +8,21 @@ on:
     paths:
       - 'iOS/**'
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner for the simulator
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+        default: macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
