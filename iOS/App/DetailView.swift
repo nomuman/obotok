@@ -133,12 +133,16 @@ struct DetailView: View {
                 }
             }
             if let reminder = record.reminder {
+                if reminder > Date(), !store.scheduled.contains(record.id) {
+                    Text(store.schedulingIssue ?? "通知の予約はまだ確認できていません")
+                        .font(.seed(.footnote)).foregroundStyle(.secondary)
+                }
                 Button {
                     editingReminder = true
                 } label: {
                     Label {
                         Text(reminder, format: .dateTime.year().month().day().weekday().hour().minute())
-                    } icon: { Image(systemName: "bell.fill") }
+                    } icon: { Image(systemName: store.scheduled.contains(record.id) ? "bell.fill" : "clock") }
                 }
                 Button("通知を取り消す", role: .destructive) { Task { await store.setReminder(nil, for: id) } }
             } else if !record.isCompleted {

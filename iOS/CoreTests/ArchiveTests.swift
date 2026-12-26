@@ -193,4 +193,48 @@ final class ArchiveTests: XCTestCase {
             XCTFail("must not retire mismatched incoming bytes")
         } catch ArchiveError.notReady {}
     }
+
+    func testWidgetDatesRepresentDeadlinesNotEarlierAlerts() {
+        let issued = sample("発行日 2026年12月26日")
+        let made = sample("製造日 2026年12月26日")
+        var action = sample("提出期限 2026年12月27日")
+        action.reminder = now
+        let dates = [issued, made, action].compactMap(\.widgetDeadline)
+        XCTAssertEqual(dates.count, 1)
+        XCTAssertEqual(dates.map { calendar.component(.day, from: $0) }, [27])
+        action.isCompleted = true
+        XCTAssertNil(action.widgetDeadline)
+        XCTAssertNil(sample("提出期限 12月27日").widgetDeadline)
+    }
+
+    func testBadSettingsStillAllowCapture() async throws {
+        let root = temporaryDirectory()
+        let old = ArchiveDisk(root: root)
+        _ = try await old.load()
+        _ = try await old.insert(Data([5]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        try Data("bad preferences".utf8).write(to: root.appendingPathComponent("settings.json"))
+        let disk = ArchiveDisk(root: root)
+        let state = try await disk.load()
+        XCTAssertTrue(state.settingsRecovered)
+        XCTAssertNil(state.options.autoSince)
+        let (_, fresh) = try await disk.insert(Data([8]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        XCTAssertEqual(fresh.records.count, 2)
+    }
+
+    func testRestoringPriorRevisionDoesNotChangeNotifications() async throws {
+        let disk = ArchiveDisk(root: temporaryDirectory())
+        _ = try await disk.load()
+        _ = try await disk.setAuto(true, now: now)
+        let (id, base) = try await disk.insert(Data([9]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let page = try XCTUnwrap(base.records.first?.pages.first)
+        let text = "さくら組 遠足\n持参日 2027年1月8日"
+        let current = try await disk.finish(page, reading: reading(text), now: now)
+        let initial = try XCTUnwrap(current.records.first?.reminder)
+        let (copy, both) = try await disk.insert(Data([2]), format: "jpg", addingTo: nil,
+                                                  sourceID: nil, at: now, isRestored: true)
+        let second = try XCTUnwrap(both.records.first(where: { $0.id == copy })?.pages.first)
+        let final = try await disk.finish(second, reading: reading(text + " 延期"), now: now)
+        XCTAssertNil(final.records.first(where: { $0.id == copy })?.reminder)
+        XCTAssertEqual(final.records.first(where: { $0.id == id })?.reminder, initial)
+    }
 }

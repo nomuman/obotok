@@ -35,22 +35,30 @@ enum LockedIntake {
     private static func drain(_ directory: URL, store: Store) async throws {
         let files = try await Task.detached {
             try FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+                at: directory, includingPropertiesForKeys: nil
             ).sorted { $0.lastPathComponent < $1.lastPathComponent }
         }.value
+        // One unreadable capture must not prevent later shots from reaching
+        // the archive. Keep the session until every source is safely retired.
+        var firstFailure: Error?
         for file in files {
             try Task.checkCancellation()
-            let name = file.deletingPathExtension().lastPathComponent.split(separator: "-", maxSplits: 1)
-            guard file.pathExtension == "capture", name.count == 2,
-                  let ms = Int64(name[0]), let id = UUID(uuidString: String(name[1])) else {
-                // Never invalidate an unrecognized file from a newer app version.
-                throw CocoaError(.fileReadCorruptFile)
+            do {
+                let name = file.deletingPathExtension().lastPathComponent.split(separator: "-", maxSplits: 1)
+                guard file.pathExtension == "capture", name.count == 2,
+                      let ms = Int64(name[0]), let id = UUID(uuidString: String(name[1])) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let data = try await Task.detached { try Data(contentsOf: file) }.value
+                try Task.checkCancellation()
+                try await store(data, id, Date(timeIntervalSince1970: Double(ms) / 1_000))
+                // If interrupted between these calls, sourceID deduplicates the retry.
+                try await Task.detached { try FileManager.default.removeItem(at: file) }.value
+            } catch {
+                try Task.checkCancellation()
+                if firstFailure == nil { firstFailure = error }
             }
-            let data = try await Task.detached { try Data(contentsOf: file) }.value
-            try Task.checkCancellation()
-            try await store(data, id, Date(timeIntervalSince1970: Double(ms) / 1_000))
-            // If interrupted between these calls, sourceID deduplicates the retry.
-            try await Task.detached { try FileManager.default.removeItem(at: file) }.value
         }
+        if let firstFailure { throw firstFailure }
     }
 }

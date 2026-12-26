@@ -8,6 +8,8 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var records: [CaptureRecord] = []
     @Published private(set) var autoReminders = false
     @Published private(set) var ready = false
+    @Published private(set) var scheduled: Set<UUID> = []
+    @Published private(set) var schedulingIssue: String?
     @Published var errorMessage: String?
     private var version = 0
     private var searchIndex = [UUID: String]()
@@ -101,7 +103,10 @@ final class ArchiveStore: ObservableObject {
         searchIndex = state.index
         autoReminders = state.options.autoSince != nil
         ready = true
-        alarms.reconcile(records, force: refresh) { [weak self] message in self?.errorMessage = message }
+        alarms.reconcile(records, unavailable: state.unavailable, force: refresh) { [weak self] ids, issue in
+            self?.scheduled = ids
+            self?.schedulingIssue = issue
+        }
         if !reading && records.contains(where: \.isProcessing) {
             reading = true
             Task { await drain() }
@@ -127,8 +132,14 @@ final class ArchiveStore: ObservableObject {
 private final class LocalAlarms {
     private let center = UNUserNotificationCenter.current()
     private var target = [String: Date]()
+    private var verified = Set<UUID>()
+    private var reserved = Set<String>()
     private var revision = 0
     private var updating = false
+    private var wake: Task<Void, Never>?
+    private let prefix = "obotok."
+    private let capacity = 60
+    typealias Report = @MainActor (Set<UUID>, String?) -> Void
 
     func authorize() async throws {
         guard try await center.requestAuthorization(options: [.alert, .sound]) else {
@@ -136,61 +147,145 @@ private final class LocalAlarms {
         }
     }
 
-    // Only opaque IDs enter the notification queue. No extracted text, document name or photo.
-    func reconcile(_ records: [CaptureRecord], force: Bool, report: @escaping (String) -> Void) {
-        var desired = [String: Date]()
+    // Calendar notifications have one-second resolution. Round up once, before
+    // comparing, so an upcoming fractional second can never be truncated into the past.
+    func reconcile(_ records: [CaptureRecord], unavailable: Set<UUID>, force: Bool, report: @escaping Report) {
         let now = Date()
+        var desired = [String: Date]()
         for record in records where !record.isCompleted {
-            if let time = record.reminder, time > now { desired["obotok." + record.id.uuidString] = time }
+            guard let time = record.reminder else { continue }
+            let due = Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.up))
+            if due > now { desired[prefix + record.id.uuidString] = due }
         }
-        guard force || desired != target else { return }
-        let removed = target.keys.filter { desired[$0] == nil }
+        let preserve = Set(unavailable.map { prefix + $0.uuidString })
+        guard force || desired != target || reserved != preserve else { return }
+        reserved = preserve
+        // Invalidate a previous time immediately, even before the async OS check.
+        verified = verified.filter { id in
+            let key = prefix + id.uuidString
+            return !force && desired[key] != nil && desired[key] == target[key]
+        }
+        let removed = target.keys.filter { !reserved.contains($0) && desired[$0] == nil && (target[$0] ?? .distantPast) > now }
         if !removed.isEmpty {
             center.removePendingNotificationRequests(withIdentifiers: removed)
             center.removeDeliveredNotifications(withIdentifiers: removed)
         }
         target = desired
+        refresh(report)
+    }
+
+    private func refresh(_ report: @escaping Report) {
+        wake?.cancel()
         revision += 1
+        report(verified, nil)
         guard !updating else { return }
         updating = true
         Task {
             defer { updating = false }
             while true {
                 let current = revision
-                do { try await sync(current) }
-                catch { if current == revision { report(error.localizedDescription) } }
-                if current == revision { return }
+                await sync(current, report: report)
+                if current == revision { break }
+            }
+            // While the app stays open, retire elapsed alarms and admit the next
+            // one in order. Foreground activation also reconciles after suspension.
+            guard let next = target.values.min() else { return }
+            wake = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow) + 0.25)) }
+                catch { return }
+                guard let self else { return }
+                let now = Date()
+                self.target = self.target.filter { $0.value > now }
+                self.verified = self.verified.filter { self.target[self.prefix + $0.uuidString] != nil }
+                self.refresh(report)
             }
         }
     }
 
-    private func sync(_ current: Int) async throws {
+    private func matches(_ request: UNNotificationRequest, at expected: Date) -> Bool {
+        guard let trigger = request.trigger as? UNCalendarNotificationTrigger, !trigger.repeats,
+              let actual = trigger.nextTriggerDate(),
+              let record = request.content.userInfo["id"] as? String,
+              prefix + record == request.identifier else { return false }
+        return abs(actual.timeIntervalSince(expected)) < 0.01
+    }
+
+    private func sync(_ current: Int, report: Report) async {
         let pending = await center.pendingNotificationRequests()
         guard current == revision else { return }
-        let ours = pending.filter { $0.identifier.hasPrefix("obotok.") }
-        let unused = ours.map(\.identifier).filter { target[$0] == nil }
+        let now = Date()
+        let ordered = target.filter { $0.value > now }.sorted {
+            if $0.value == $1.value { return $0.key < $1.key }
+            return $0.value < $1.value
+        }
+        // A locked or damaged manifest is not evidence of a deletion. Preserve
+        // its pending alarm and reserve its slot until the record can be read.
+        let held = pending.filter { reserved.contains($0.identifier) }.count
+        let available = max(capacity - held, 0)
+        let selected = ordered.prefix(available)
+        var wanted = [String: Date]()
+        for (key, date) in selected { wanted[key] = date }
+        let ours = pending.filter { $0.identifier.hasPrefix(prefix) && !reserved.contains($0.identifier) }
+        // Remove superseded overflow requests too, even when they are still in the archive.
+        let unused = ours.map(\.identifier).filter { wanted[$0] == nil }
         if !unused.isEmpty { center.removePendingNotificationRequests(withIdentifiers: unused) }
-        guard !target.isEmpty else { return }
+        guard !wanted.isEmpty else {
+            verified = []
+            report([], ordered.isEmpty ? nil : ArchiveError.full.localizedDescription)
+            return
+        }
         let settings = await center.notificationSettings()
         guard current == revision else { return }
-        guard settings.authorizationStatus != .denied else { throw ArchiveError.permissions }
-        let byID = Dictionary(uniqueKeysWithValues: ours.map { ($0.identifier, $0) })
-        for (identifier, date) in target.sorted(by: { $0.value < $1.value }).prefix(60) {
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            let ids = ours.map(\.identifier)
+            if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
+            verified = []
+            report([], ArchiveError.permissions.localizedDescription)
+            return
+        }
+
+        for (key, date) in selected {
             guard current == revision else { return }
-            if let old = byID[identifier]?.trigger as? UNCalendarNotificationTrigger,
-               let next = old.nextTriggerDate(), abs(next.timeIntervalSince(date)) < 1 { continue }
-            if date <= Date() { continue }
+            if date <= Date() || ours.contains(where: { $0.identifier == key && matches($0, at: date) }) { continue }
+            // Adding the same identifier replaces the old request. Never race the
+            // replacement by issuing a separate remove for the same identifier.
             let content = UNMutableNotificationContent()
             content.title = "Obotok"
             content.body = "撮っておいたものを確認する時間です。"
             content.sound = .default
-            content.userInfo = ["id": String(identifier.dropFirst("obotok.".count))]
-            var when = ArchiveText.calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-            when.calendar = ArchiveText.calendar
-            when.timeZone = .current
+            content.userInfo = ["id": String(key.dropFirst(prefix.count))]
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = TimeZone.gmt
+            var when = utc.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            when.calendar = utc
+            when.timeZone = utc.timeZone
             let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
-            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            do { try await center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger)) }
+            catch { continue } // Check every request independently against the actual queue below.
         }
-        if target.count > 60 { throw ArchiveError.full }
+
+        let confirmed = await center.pendingNotificationRequests()
+        guard current == revision else { return }
+        var valid = Set<UUID>()
+        var stale = [String]()
+        for request in confirmed where request.identifier.hasPrefix(prefix) && !reserved.contains(request.identifier) {
+            let key = request.identifier
+            guard let date = wanted[key], let id = UUID(uuidString: String(key.dropFirst(prefix.count))),
+                  matches(request, at: date) else {
+                stale.append(key)
+                continue
+            }
+            valid.insert(id)
+        }
+        if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
+        verified = valid
+        let remaining = wanted.values.filter { $0 > Date() }.count
+        if valid.count < remaining {
+            report(valid, "一部の通知を予約できませんでした。通知の日時をもう一度設定してください。")
+        } else if ordered.count > available {
+            report(valid, "次の通知を近い順に\(available)件まで予約します。残りはアプリを開くと順に予約します。")
+        } else {
+            report(valid, nil)
+        }
     }
 }

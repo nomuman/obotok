@@ -139,10 +139,11 @@ struct ArchiveView: View {
 }
 
 extension CaptureRecord {
-    var nextDate: Date? { reminder ?? dates.map(\.date).min() }
+    var nextDate: Date? { deadlineCandidate?.date ?? reminder }
 }
 
 private struct CaptureRow: View {
+    @EnvironmentObject private var store: ArchiveStore
     let record: CaptureRecord
     var body: some View {
         HStack(alignment: .center, spacing: 15) {
@@ -159,16 +160,16 @@ private struct CaptureRow: View {
                     if record.pages.count > 1 { Text("\(record.pages.count)枚") }
                 }.font(.seed(.caption)).foregroundStyle(.secondary)
                 Text(record.title).font(.seed(.body, weight: .medium)).lineLimit(2)
+                if !record.isCompleted, let due = record.deadlineCandidate {
+                    Text("\(due.label)の候補　\(due.date.formatted(.dateTime.month().day()))")
+                        .font(.seed(.footnote)).foregroundStyle(Color("Ink"))
+                }
                 if let alarm = record.reminder {
-                    Label(alarm.formatted(.dateTime.month().day().hour().minute()), systemImage: "bell")
-                        .foregroundStyle(Color("Ink")).font(.seed(.footnote))
-                } else if !record.isCompleted, !record.dates.isEmpty {
-                    if record.dates.count == 1, let value = record.dates.first {
-                        Text("\(value.label)の候補　\(value.date.formatted(.dateTime.month().day()))")
-                            .font(.seed(.footnote)).foregroundStyle(Color("Ink"))
-                    } else {
-                        Text("日付が\(record.dates.count)件あります").font(.seed(.footnote)).foregroundStyle(.secondary)
-                    }
+                    let confirmed = store.scheduled.contains(record.id)
+                    let prefix = alarm <= Date() ? "通知時刻を経過" : (confirmed ? "通知" : "予約未確認")
+                    Label("\(prefix)　\(alarm.formatted(.dateTime.month().day().hour().minute()))",
+                          systemImage: confirmed ? "bell" : "clock")
+                        .foregroundStyle(.secondary).font(.seed(.footnote))
                 } else if record.needsBack {
                     Text("裏面に続きがありそうです").font(.seed(.footnote)).foregroundStyle(.secondary)
                 }
@@ -201,6 +202,9 @@ struct SettingsView: View {
                             }
                         }
                     )).disabled(working)
+                    if let issue = store.schedulingIssue {
+                        Text(issue).font(.seed(.footnote)).foregroundStyle(.secondary)
+                    }
                     if denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                         Link("通知がオフです。設定を開く", destination: url)
                     }

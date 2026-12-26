@@ -90,6 +90,20 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
               !needsBack, !pages.contains(where: \.failed) else { return nil }
         return only
     }
+    // Dates on a receipt, a notice and an alarm describe different things.
+    // Only a single, explicit, confidently read deadline contributes to the widget.
+    var deadlineCandidate: DateCandidate? {
+        guard let value = soleDate, !isRevision,
+              ["賞味期限","消費期限","提出期限","必着","返送期限","持参日","消印有効","締切","期限"].contains(value.label)
+        else { return nil }
+        return value
+    }
+    var widgetDeadline: Date? {
+        guard !isCompleted, let value = deadlineCandidate, value.explicitYear, value.confident,
+              !ArchiveText.contains(compact, ["未定", "仮日程", "延期", "中止", "取消", "変更"]) else { return nil }
+        return value.date
+    }
+
     var preparation: Preparation? {
         guard let candidate = soleDate else { return nil }
         let s = compact

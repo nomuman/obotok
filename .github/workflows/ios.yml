@@ -21,9 +21,19 @@ jobs:
         with:
           persist-credentials: false
       - run: xcodebuild -version
-      - if: hashFiles('iOS/Package.swift') != ''
-        run: swift test --package-path iOS
-      - if: hashFiles('iOS/Obotok.xcodeproj/project.pbxproj') != ''
+      - run: swift test --package-path iOS
+      - name: Build camera and extensions
         run: |
           set -o pipefail
-          xcodebuild -project iOS/Obotok.xcodeproj -scheme Obotok -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/ios.log"
+          xcodebuild -project iOS/Obotok.xcodeproj -scheme Obotok -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/Build" -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/ios.log"
+      - name: Recover a photo and exercise entry points on a fresh simulator
+        run: bash iOS/Tests/simulator.sh "$RUNNER_TEMP/Build/Build/Products/Debug-iphonesimulator/Obotok.app" "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Obotok-simulator
+          path: ${{ runner.temp }}/screens/*.png
+          retention-days: 3
+          if-no-files-found: ignore

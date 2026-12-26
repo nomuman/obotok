@@ -26,6 +26,8 @@ struct ArchiveSnapshot: Sendable {
     let index: [UUID: String]
     let options: ArchiveOptions
     let unreadableCount: Int
+    let unavailable: Set<UUID>
+    let settingsRecovered: Bool
 }
 
 struct PageReading: Sendable {
@@ -45,6 +47,7 @@ actor ArchiveDisk {
     private var notices = [UUID: String]()
     private var unreadable = Set<UUID>()
     private var options = ArchiveOptions()
+    private var recoveredSettings = false
     private var version = 0
     private let files = FileManager.default
     private let encoder = JSONEncoder()
@@ -93,7 +96,8 @@ actor ArchiveDisk {
             if lhs.createdAt == rhs.createdAt { return lhs.id.uuidString > rhs.id.uuidString }
             return lhs.createdAt > rhs.createdAt
         }
-        return ArchiveSnapshot(version: version, records: list, index: index, options: options, unreadableCount: unreadable.count)
+        return ArchiveSnapshot(version: version, records: list, index: index, options: options, unreadableCount: unreadable.count,
+                               unavailable: unreadable, settingsRecovered: recoveredSettings)
     }
 
     func load() throws -> ArchiveSnapshot {
@@ -101,7 +105,16 @@ actor ArchiveDisk {
         try prepare(root)
         let urls = try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         if urls.contains(where: { $0.lastPathComponent == settingsURL.lastPathComponent }) {
-            options = try decoder.decode(ArchiveOptions.self, from: Data(contentsOf: settingsURL))
+            let bytes = try Data(contentsOf: settingsURL)
+            do {
+                options = try decoder.decode(ArchiveOptions.self, from: bytes)
+            } catch is DecodingError {
+                // Preserve a damaged preference file, never block the camera or
+                // silently opt anybody in. Individual photo records are independent.
+                try files.moveItem(at: settingsURL, to: root.appendingPathComponent(".settings-" + UUID().uuidString))
+                options = ArchiveOptions()
+                recoveredSettings = true
+            }
         }
         for url in urls {
             let name = url.lastPathComponent

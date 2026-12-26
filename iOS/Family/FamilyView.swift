@@ -5,20 +5,34 @@ import UIKit
 
 typealias FamilyImport = @MainActor (Data) async throws -> Void
 
+// Capture the page and its loader together at tap time. A camera callback or
+// a change of the current page must not silently change the outgoing image.
+private struct FamilySelection: Identifiable {
+    let id: UUID
+    let load: @Sendable () throws -> Data
+}
+
+private struct PreparedPhoto {
+    let id: UUID
+    let image: FamilyImage
+    let photo: UIImage
+    let thumbnail: UIImage
+}
+
 struct FamilyShareButton: View {
     @ObservedObject var store: FamilyStore
     let id: UUID
     var onPresentationChange: ((Bool) -> Void)? = nil
     let load: @Sendable () throws -> Data
-    @State private var choosing = false
+    @State private var choosing: FamilySelection? = nil
 
     var body: some View {
         Button("この写真を共有", systemImage: "square.and.arrow.up") {
             onPresentationChange?(true)
-            choosing = true
+            choosing = FamilySelection(id: id, load: load)
         }
-        .sheet(isPresented: $choosing, onDismiss: { onPresentationChange?(false) }) {
-            FamilyView(store: store, id: id, load: load)
+        .sheet(item: $choosing, onDismiss: { onPresentationChange?(false) }) { selection in
+            FamilyView(store: store, id: selection.id, load: selection.load)
                 .labelStyle(.automatic)
                 .foregroundStyle(.primary)
                 .font(.seed(.body))
@@ -46,6 +60,9 @@ struct FamilyView: View {
     @State private var operationFailure: String?
     @State private var notice: String?
     @State private var export: UIImage?
+    @State private var prepared: PreparedPhoto?
+    @State private var previewFailed = false
+    @State private var retryID = UUID()
     @State private var revision = UUID()
 
     init(store: FamilyStore, importPhoto: FamilyImport? = nil) {
@@ -65,6 +82,7 @@ struct FamilyView: View {
     var body: some View {
         NavigationStack {
             List {
+                if outgoing != nil { outgoingPreview }
                 if outgoing == nil, let invitation = store.invitation {
                     inviteSection(invitation)
                 }
@@ -78,13 +96,9 @@ struct FamilyView: View {
                 } else {
                     householdList
                 }
-                if let load {
+                if let prepared, prepared.id == outgoing {
                     Button("ほかのアプリで送る", systemImage: "square.and.arrow.up") {
-                        perform {
-                            let image = try await FamilyImage.prepare(load)
-                            guard let photo = UIImage(data: image.data) else { throw FamilyIssue.image }
-                            export = photo
-                        }
+                        export = prepared.photo
                     }
                 }
                 if let operationFailure { Text(operationFailure).foregroundStyle(.red) }
@@ -105,6 +119,7 @@ struct FamilyView: View {
         .id(store.version)
         .interactiveDismissDisabled(busy)
         .task(id: store.version) { await reload() }
+        .task(id: retryID) { await preparePreview() }
         .onChange(of: phase) { _, active in
             if active == .active && managing == nil && !busy && !loading {
                 Task { await reload() }
@@ -148,6 +163,44 @@ struct FamilyView: View {
         }
     }
 
+    @ViewBuilder private var outgoingPreview: some View {
+        Section {
+            if let prepared, prepared.id == outgoing {
+                NavigationLink {
+                    FamilyInspection(photo: prepared.photo)
+                } label: {
+                    Image(uiImage: prepared.thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 210)
+                        .privacySensitive()
+                        .accessibilityLabel("送る写真を拡大")
+                }
+            } else if previewFailed {
+                Text(FamilyIssue.image.localizedDescription)
+                Button("写真を読み直す") { retryID = UUID() }
+            } else {
+                ProgressView("写真を確認中")
+            }
+        } header: {
+            Text("この1枚だけを送ります")
+        }
+    }
+
+    private func preparePreview() async {
+        guard let outgoing, let load, prepared?.id != outgoing else { return }
+        previewFailed = false
+        do {
+            let image = try await FamilyImage.prepare(load)
+            guard !Task.isCancelled else { return }
+            guard let photo = UIImage(data: image.data), let thumbnail = UIImage(data: image.thumbnail)
+            else { throw FamilyIssue.image }
+            prepared = PreparedPhoto(id: outgoing, image: image, photo: photo, thumbnail: thumbnail)
+        } catch {
+            if !Task.isCancelled { previewFailed = true }
+        }
+    }
+
     private func inviteSection(_ invitation: CKShare.Metadata) -> some View {
         let owner = invitation.ownerIdentity.nameComponents?.givenName
         return Section {
@@ -174,7 +227,7 @@ struct FamilyView: View {
                     } label: { householdLabel(group) }
                 } else if group.share != nil {
                     Button { selected = group } label: { householdLabel(group) }
-                        .disabled(!group.canSend)
+                        .disabled(!group.canSend || prepared?.id != outgoing)
                 }
                 if group.share != nil {
                     Button(group.owned ? "招待・メンバー管理" : "共有の設定") {
@@ -226,10 +279,9 @@ struct FamilyView: View {
     }
 
     private func send(to group: FamilyGroup) {
-        guard let outgoing, let load else { return }
+        guard let prepared, prepared.id == outgoing else { return }
         perform {
-            let photo = try await FamilyImage.prepare(load)
-            try await store.send(photo, id: outgoing, to: group)
+            try await store.send(prepared.image, id: prepared.id, to: group)
             notice = "\(group.name)に送りました。"
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
@@ -250,5 +302,33 @@ struct FamilyView: View {
             groups = []
             failure = FamilyIssue.explain(error)
         }
+    }
+}
+
+private struct FamilyInspection: View {
+    let photo: UIImage
+    @State private var zoom: CGFloat = 1
+    @GestureState private var magnification: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { geometry in
+            let scale = min(5, max(1, zoom * magnification))
+            ScrollView([.horizontal, .vertical]) {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: geometry.size.width * scale, height: geometry.size.height * scale)
+                    .onTapGesture(count: 2) { zoom = zoom > 1 ? 1 : 2.5 }
+                    .privacySensitive()
+                    .accessibilityLabel("送る写真")
+            }
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .updating($magnification) { value, state, _ in state = value.magnification }
+                    .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) }
+            )
+        }
+        .navigationTitle("送る写真")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

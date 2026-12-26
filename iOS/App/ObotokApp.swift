@@ -87,6 +87,10 @@ struct CameraHome: View {
     @State private var picker = false
     @State private var imports = [PhotosPickerItem]()
     @State private var adding: UUID?
+    @State private var shotTarget: UUID?
+    @State private var shotID = UUID()
+    @State private var shooting = false
+    @State private var recentPageID: UUID?
     @State private var familyPickerOpen = false
     @State private var last: UUID?
     @State private var toast = UUID()
@@ -97,22 +101,28 @@ struct CameraHome: View {
 
     var body: some View {
         ZStack {
-            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && error == nil, persist: persist)
+            NativeCamera(enabled: readyForCamera && screen == nil && !familyPickerOpen && !picker && error == nil,
+                         willCapture: {
+                             shooting = true
+                             shotID = UUID()
+                             shotTarget = adding
+                             last = nil
+                         }, didFinish: { shooting = false }, persist: persist)
             VStack(spacing: 0) {
                 header
                 Spacer()
-                if let adding {
+                if let adding, !shooting {
                     Button("「\(store.record(adding)?.title ?? "写真")」に追加をやめる", systemImage: "xmark.circle.fill") {
                         self.adding = nil
                     }
                     .lineLimit(1).padding(10).background(.black.opacity(0.82), in: Capsule())
                     .padding(.horizontal).padding(.bottom, 40)
-                } else if let id = last, let recent = store.record(id) {
+                } else if !shooting, let id = last, let recent = store.record(id) {
                     HStack(spacing: 22) {
                         Button(recent.needsBack ? "裏面を撮る" : "ページ追加", systemImage: "plus.rectangle.on.rectangle") {
                             addPage(to: id)
                         }
-                        if let page = recent.pages.last {
+                        if let page = recent.pages.first(where: { $0.id == recentPageID }) {
                             let url = ArchiveStore.fileURL(for: page)
                             FamilyShareButton(store: family, id: page.id, onPresentationChange: { isOpen in
                                 familyPickerOpen = isOpen
@@ -127,10 +137,14 @@ struct CameraHome: View {
                 }
                 footer
             }
+            .allowsHitTesting(!shooting)
             .tint(.white).foregroundStyle(.white)
             if scene != .active {
                 Color.black.ignoresSafeArea().accessibilityHidden(true)
             }
+        }
+        .onChange(of: scene) { _, phase in
+            if phase == .background { adding = nil }
         }
         .onOpenURL(perform: route)
         .onChange(of: store.records) { _, _ in updateWidget() }
@@ -207,10 +221,16 @@ struct CameraHome: View {
         }.font(.system(size: 21)).padding(.horizontal, 12)
     }
 
+    private var shownThumbnail: CapturePage? {
+        if let last, let recent = store.record(last),
+           let page = recent.pages.first(where: { $0.id == recentPageID }) { return page }
+        return store.records.first?.pages.last
+    }
+
     private var footer: some View {
         HStack {
             Button { show(.archive) } label: {
-                if let newest = store.records.first?.pages.first {
+                if let newest = shownThumbnail {
                     PageThumbnail(page: newest)
                         .frame(width: 47, height: 52)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -228,14 +248,7 @@ struct CameraHome: View {
     }
 
     private func updateWidget() {
-        let dates = store.records.compactMap { record -> Date? in
-            guard !record.isCompleted else { return nil }
-            if let reminder = record.reminder { return reminder }
-            guard record.dates.count == 1, let due = record.dates.first,
-                  due.explicitYear, due.confident else { return nil }
-            return due.date
-        }
-        ObotokWidgetSnapshot.update(dates)
+        ObotokWidgetSnapshot.update(store.records.compactMap(\.widgetDeadline))
     }
 
     private func consumeIntent() {
@@ -243,7 +256,7 @@ struct CameraHome: View {
     }
 
     private func route(_ url: URL) {
-        guard url.scheme == "obotok" else { return }
+        guard !shooting && !familyPickerOpen, url.scheme == "obotok" else { return }
         switch url.host {
         case "capture": adding = nil; pendingScreen = nil; picker = false; screen = nil
         case "search": show(.search)
@@ -257,6 +270,7 @@ struct CameraHome: View {
     }
 
     private func show(_ destination: Destination) {
+        adding = nil
         picker = false
         last = nil
         if screen == nil { screen = destination }
@@ -271,7 +285,11 @@ struct CameraHome: View {
 
     @MainActor
     private func persist(_ data: Data) async throws {
-        let id = try await store.capture(data, addingTo: adding)
+        let source = shotID
+        let destination = shotTarget
+        let id = try await store.capture(data, addingTo: destination, sourceID: source)
+        recentPageID = source
+        shotTarget = nil
         adding = nil
         last = id
         toast = UUID()

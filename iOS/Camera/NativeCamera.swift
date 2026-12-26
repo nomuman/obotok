@@ -11,6 +11,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
     private let queue = DispatchQueue(label: "jp.obotok.camera", qos: .userInitiated)
     private var device: AVCaptureDevice?
     private var wantsCamera = false
+    private var requestID: Int64?
     private var completion: ((Data?) -> Void)?
     private var observers: [NSObjectProtocol] = []
     @Published private(set) var state = State.starting
@@ -42,9 +43,13 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
             self.wantsCamera = active
             if !active {
                 self.torch(false)
-                if self.session.isRunning { self.session.stopRunning() }
+                if self.completion == nil && self.session.isRunning { self.session.stopRunning() }
                 return
             }
+            #if targetEnvironment(simulator)
+            self.publish(.unavailable)
+            return
+            #else
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized: self.startIfNeeded()
             case .notDetermined:
@@ -56,6 +61,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
                 }
             default: self.publish(.denied)
             }
+            #endif
         }
     }
 
@@ -127,6 +133,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
             let settings = self.output.availablePhotoCodecTypes.contains(.hevc)
                 ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
             settings.photoQualityPrioritization = .balanced
+            self.requestID = settings.uniqueID
             self.completion = deliver
             self.output.capturePhoto(with: settings, delegate: self)
         }
@@ -135,17 +142,21 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
     private func finish(_ data: Data?) {
         let callback = completion
         completion = nil
+        requestID = nil
         DispatchQueue.main.async { callback?(data) }
+        if !wantsCamera && session.isRunning { session.stopRunning() }
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let data = error == nil ? photo.fileDataRepresentation() : nil
-        queue.async { self.finish(data) }
+        let id = photo.resolvedSettings.uniqueID
+        queue.async { if id == self.requestID { self.finish(data) } }
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
                      error: Error?) {
-        if error != nil { queue.async { self.finish(nil) } }
+        let id = resolvedSettings.uniqueID
+        queue.async { if id == self.requestID { self.finish(nil) } }
     }
 }
 
@@ -227,7 +238,12 @@ private final class PreviewLink: ObservableObject { weak var view: Viewfinder? }
 
 struct NativeCamera: View {
     let enabled: Bool
+    var willCapture: () -> Void = {}
+    var didFinish: () -> Void = {}
     let persist: @MainActor (Data) async throws -> Void
+    #if OBOTOK_APP
+    @State private var backgroundID: UIBackgroundTaskIdentifier = .invalid
+    #endif
     @Environment(\.scenePhase) private var scene
     @StateObject private var engine = CameraEngine()
     @StateObject private var preview = PreviewLink()
@@ -243,7 +259,7 @@ struct NativeCamera: View {
     var body: some View {
         ZStack {
             Color(red: 0.045, green: 0.063, blue: 0.06).ignoresSafeArea()
-            CameraPreview(engine: engine, enabled: live, take: take, linked: { preview.view = $0 })
+            CameraPreview(engine: engine, enabled: canShoot, take: take, linked: { preview.view = $0 })
                 .aspectRatio(3.0 / 4, contentMode: .fit)
                 .accessibilityHidden(true)
                 .padding(.top, 56).padding(.bottom, 128)
@@ -289,8 +305,8 @@ struct NativeCamera: View {
         }
         .alert("まだ保存できていません", isPresented: $retry) {
             Button("もう一度保存") { if let data = unsaved { save(data) } }
-            Button("この写真を破棄", role: .destructive) { unsaved = nil }
-        } message: { Text("空き容量を確認してください。この画面を閉じると写真を失うことがあります。") }
+            Button("この写真を破棄", role: .destructive) { unsaved = nil; didFinish() }
+        } message: { Text("写真は一時的に保持しています。空き容量とロック解除を確認し、アプリを閉じる前に再試行してください。") }
     }
 
     @ViewBuilder private var status: some View {
@@ -310,8 +326,13 @@ struct NativeCamera: View {
             }.multilineTextAlignment(.center)
         case .unavailable, .interrupted:
             VStack(spacing: 14) {
+                #if targetEnvironment(simulator) && OBOTOK_APP
+                Image(systemName: "photo.on.rectangle").font(.system(size: 28))
+                Text("シミュレータでは右上のメニューから写真を取り込めます。").multilineTextAlignment(.center)
+                #else
                 Text("カメラを使えません")
                 Button("再接続") { engine.setActive(live) }.foregroundStyle(accent)
+                #endif
             }
         }
     }
@@ -319,10 +340,14 @@ struct NativeCamera: View {
     private func take(_ angle: CGFloat) {
         guard canShoot else { return }
         busy = true
+        willCapture()
+        beginSaveWindow()
         note = ""
         engine.takePhoto(rotation: angle) { data in
             guard let data else {
                 busy = false
+                endSaveWindow()
+                didFinish()
                 note = "撮影できませんでした"
                 revision += 1
                 return
@@ -331,13 +356,35 @@ struct NativeCamera: View {
         }
     }
 
+    private func beginSaveWindow() {
+        #if OBOTOK_APP
+        if backgroundID == .invalid {
+            backgroundID = UIApplication.shared.beginBackgroundTask(withName: "Save capture") {
+                Task { @MainActor in endSaveWindow() }
+            }
+        }
+        #endif
+    }
+
+    private func endSaveWindow() {
+        #if OBOTOK_APP
+        if backgroundID != .invalid {
+            let token = backgroundID
+            backgroundID = .invalid
+            UIApplication.shared.endBackgroundTask(token)
+        }
+        #endif
+    }
+
     private func save(_ data: Data) {
+        beginSaveWindow()
         busy = true
         Task { @MainActor in
-            defer { busy = false }
+            defer { busy = false; endSaveWindow() }
             do {
                 try await persist(data)
                 unsaved = nil
+                didFinish()
                 note = "保存しました"
                 UIAccessibility.post(notification: .announcement, argument: note)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
