@@ -22,6 +22,135 @@ final class ArchiveTests: XCTestCase {
         return CaptureRecord(id: id, createdAt: now, pages: [page])
     }
 
+    func testClassifiesSchoolNoticesFromRecognizedText() {
+        for text in ["遠足のお知らせ", "みどり学園　夏の行事予定\n保護者の皆さまへ", "さくら保育園\n３月の園だより"] {
+            XCTAssertEqual(sample(text).category.label, "学校・園", text)
+        }
+    }
+
+    func testClassifiesPaymentDocumentsWithoutTreatingAttachmentsAsReceipts() {
+        for text in ["領 収 書\nお品代として", "診療費領収書\n外来診療分", "ご請求書 No.0123\nお支払期限", "レシート\nお買上明細",
+                     "青葉商店\n合計 1,500円\n消費税 136円\nお預り 2,000円", "ご請求金額：8,000円\nお振込先"] {
+            XCTAssertEqual(sample(text).category.label, "領収書・請求書", text)
+        }
+        XCTAssertEqual(sample("校外学習のお知らせ\n交通費の領収書を添付してください").category, .school)
+        XCTAssertEqual(sample("領収書を添えて提出してください").category, .document)
+        XCTAssertEqual(sample("会費のお知らせ\n合計 1,000円").category, .document)
+    }
+
+    func testClassifiesHouseholdDocumentsAndKeepsProductLabelsSeparate() {
+        let examples: [String: [String]] = [
+            "保証書・取扱説明書": ["エアコン 保 証 書\n型番 AC-20", "扇風機　取扱い説明書（保証書付）\n品番 F12",
+                         "お買い上げ日\n保証期間 1年\n販売店", "ﾕｰｻﾞｰｽﾞｶﾞｲﾄﾞ\n型番 ABC"],
+            "医療・健康": ["診療明細書\nさくら病院", "おくすり手帳", "処 方 箋", "健康診断の結果のお知らせ", "予防接種予診票"],
+            "行政・手続き": ["あおば市　手続きのご案内\n受付窓口にて申請書と本人確認書類をご提示ください。",
+                       "市民税 納税通知書", "住民票の写し", "区役所\n児童手当の申請について"],
+            "契約・保険": ["建物賃貸借契約書", "自動車保険証券", "契約更新のお知らせ", "生命保険料控除証明書"],
+            "学校・園": ["給食だより", "ひかり幼稚園　今月のおたより", "小学校 運動会のご案内", "１年３組　学級通信"],
+            "その他の書類": ["近隣の皆様へ\n工事のお知らせ", "公園のお知らせ\n集合場所は市役所前"],
+            "もの": ["卓上送風機　製品銘板\nご使用の前に取扱説明書をよくお読みください。\n型番 FN-5028K", "製造番号 01\n保証書をご確認ください"],
+            "食品": ["原材料名 小麦粉\n栄養成分表示\n賞味期限 2027年1月15日", "内容量 500ml\n学校給食用牛乳"],
+            "その他": ["", "ようこそ青葉公園へ", "青葉病院前駅"]
+        ]
+        for (label, texts) in examples {
+            for text in texts { XCTAssertEqual(sample(text).category.label, label, text) }
+        }
+    }
+
+    func testDocumentFilterCombinesWithWordsAndIncludesUnsortedPapers() {
+        let school = sample("遠足のお知らせ\n持ち物　水筒")
+        let bill = sample("領収証\n水筒代")
+        let records = [school, bill, sample("お知らせ"), sample("型番 水筒-012"), sample("原材料名 小麦粉"), sample("")]
+        func matches(_ filter: ArchiveFilter?, _ query: String = "") -> [CaptureRecord] {
+            let words = ArchiveText.words(query)
+            return records.filter { $0.searchIndex.matches(words, filter: filter) }
+        }
+        XCTAssertEqual(matches(nil), records)
+        XCTAssertEqual(matches(.documents), Array(records.prefix(3)))
+        XCTAssertEqual(matches(.documents, "水筒"), [school, bill])
+        XCTAssertEqual(matches(.category(.school), "学校　水筒"), [school])
+        XCTAssertEqual(matches(.category(.school), "水筒代"), [])
+        XCTAssertEqual(matches(.category(.document)), [records[2]])
+        XCTAssertEqual(matches(.category(.food)), [records[4]])
+        XCTAssertEqual(matches(nil, "書類"), Array(records.prefix(3)))
+        XCTAssertEqual(matches(nil, "食品"), [records[4]])
+    }
+
+    func testCategoryCorrectionSurvivesLateOCRAndRelaunchAndCanReturnToAutomatic() async throws {
+        let root = temporaryDirectory()
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let bytes = Data([7, 8, 9])
+        let (id, initial) = try await disk.insert(bytes, format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let page = try XCTUnwrap(initial.records.first?.pages.first)
+        _ = try await disk.change(id, .alias("夏の準備"))
+        _ = try await disk.change(id, .pin)
+        let alarm = now.addingTimeInterval(3600)
+        _ = try await disk.change(id, .reminder(alarm, remember: false), now: now)
+        _ = try await disk.change(id, .category(.health))
+        let processed = try await disk.finish(page, reading: reading("２組 遠足のお知らせ\n持参日 2027年1月8日\n持ち物 水筒"))
+        XCTAssertEqual(processed.index[id]?.category, .health)
+        let reopened = ArchiveDisk(root: root)
+        let state = try await reopened.load()
+        let item = try XCTUnwrap(state.records.first)
+        XCTAssertEqual(item.category, .health)
+        XCTAssertEqual(item.automaticCategory, .school)
+        XCTAssertEqual(item.preparation, .bring)
+        XCTAssertNotNil(item.noticeKey)
+        XCTAssertEqual(item.reminder, alarm)
+        XCTAssertTrue(item.isPinned)
+        XCTAssertTrue(item.optedOut)
+        XCTAssertEqual(state.index[id]?.matches(ArchiveText.words("医療 夏の準備"), filter: .category(.health)), true)
+        let reset = try await reopened.change(id, .category(nil))
+        XCTAssertEqual(reset.index[id]?.category, .school)
+        XCTAssertEqual(reset.index[id]?.contains("医療"), false)
+        let again = try await ArchiveDisk(root: root).load()
+        var expected = item
+        expected.categoryOverride = nil
+        XCTAssertEqual(again.records, [expected])
+        XCTAssertEqual(again.index[id]?.category, .school)
+        let photo = try await reopened.data(page)
+        XCTAssertEqual(photo, bytes)
+    }
+
+    func testDocumentContextOutweighsIncidentalWords() {
+        let cases: [(String, CaptureCategory)] = [
+            ("学校からのお知らせ\n明日は午前授業です", .school),
+            ("保育園 ほけんだより\n健康診断のお知らせ", .school),
+            ("中央公園だより\n利用時間変更のお知らせ", .document),
+            ("遠足のおやつ\n原材料名 小麦粉\n栄養成分表示", .food),
+            ("領収書（再発行）\n青葉歯科", .billing),
+            ("加湿器 取扱説明書 保証書別添\n型番 KM-820", .manual),
+            ("医療保険 保険金請求書\n診断書を添付", .contract),
+            ("火災保険のご案内", .contract),
+            ("薬剤情報提供書\n一日三回", .health),
+            ("青葉市役所からのお知らせ\n市民の皆様へ", .civic)
+        ]
+        for (text, expected) in cases {
+            XCTAssertEqual(sample(text).category, expected, text)
+        }
+    }
+
+    func testExistingRecordUsesNewPageWithoutRewritingStoredRecognition() async throws {
+        let root = temporaryDirectory()
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let (id, state) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let cover = try XCTUnwrap(state.records.first?.pages.first)
+        let first = try await disk.finish(cover, reading: reading("加湿器 型番 AC-200"))
+        XCTAssertEqual(first.index[id]?.category, .object)
+        let (_, added) = try await disk.insert(Data([2]), format: "jpg", addingTo: id, sourceID: nil, at: now)
+        let back = try XCTUnwrap(added.records.first?.pages.last)
+        let result = try await disk.finish(back, reading: reading("製品保証書\n販売店"))
+        XCTAssertEqual(result.index[id]?.matches(ArchiveText.words("ac200"), filter: .category(.manual)), true)
+        let url = root.appendingPathComponent(id.uuidString).appendingPathComponent("record.json")
+        let original = try Data(contentsOf: url)
+        XCTAssertNil(try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])["categoryOverride"])
+        let loaded = try await ArchiveDisk(root: root).load()
+        XCTAssertEqual(loaded.index[id]?.category, .manual)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
     func testDeadlinesKeepRemindersAndCalendarDaysDistinct() {
         var notice = sample("洗って乾かす牛乳パック\n持参日 2027年1月8日")
         notice.reminder = notice.suggestion(now: now, calendar: calendar)

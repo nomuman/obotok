@@ -23,7 +23,7 @@ struct ArchiveOptions: Codable, Sendable {
 struct ArchiveSnapshot: Sendable {
     let version: Int
     let records: [CaptureRecord]
-    let index: [UUID: String]
+    let index: [UUID: RecordIndex]
     let options: ArchiveOptions
     let unreadableCount: Int
     let unavailable: Set<UUID>
@@ -42,7 +42,7 @@ actor ArchiveDisk {
     private let root: URL
     private var settingsURL: URL { root.appendingPathComponent("settings.json") }
     private var records = [UUID: CaptureRecord]()
-    private var index = [UUID: String]()
+    private var index = [UUID: RecordIndex]()
     private var tasks = [UUID: Preparation]()
     private var notices = [UUID: String]()
     private var unreadable = Set<UUID>()
@@ -286,7 +286,7 @@ actor ArchiveDisk {
     }
 
     enum Change: Sendable {
-        case alias(String), pin, complete, retry, reminder(Date?, remember: Bool), forget, delete
+        case alias(String), category(CaptureCategory?), pin, complete, retry, reminder(Date?, remember: Bool), forget, delete
     }
 
     func change(_ id: UUID, _ edit: Change, now: Date = Date()) throws -> ArchiveSnapshot {
@@ -294,6 +294,8 @@ actor ArchiveDisk {
         switch edit {
         case .alias(let name):
             record.alias = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        case .category(let value):
+            record.categoryOverride = value
         case .pin:
             record.isPinned.toggle()
         case .complete:

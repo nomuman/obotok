@@ -109,6 +109,16 @@ struct DetailView: View {
                 Button(record.needsBack ? "裏面を撮る" : "ページを追加", systemImage: "plus.rectangle.on.rectangle") {
                     addPage(id)
                 }
+                Picker("種類", selection: Binding(
+                    get: { record.categoryOverride },
+                    set: { value in Task { await store.setCategory(value, for: id) } }
+                )) {
+                    Text("自動（\(record.automaticCategory.label)）").tag(nil as CaptureCategory?)
+                    ForEach(CaptureCategory.allCases, id: \.self) { item in
+                        Text(item.label).tag(Optional(item))
+                    }
+                }
+                .pickerStyle(.menu)
             }
             let hasDates = !record.dates.isEmpty || record.reminder != nil || record.superseded == true
             if hasDates { schedule(record) }

@@ -3,18 +3,6 @@ import Foundation
 import CoreGraphics
 #endif
 
-enum CaptureCategory: String, CaseIterable, Codable, Sendable {
-    case document, food, object, other
-    var label: String {
-        switch self {
-        case .document: return "書類"
-        case .food: return "食品"
-        case .object: return "もの"
-        case .other: return "その他"
-        }
-    }
-}
-
 struct DateCandidate: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let date: Date
@@ -65,6 +53,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     let createdAt: Date
     var pages: [CapturePage]
     var alias = ""
+    var categoryOverride: CaptureCategory?
     var isPinned = false
     var isCompleted = false
     var reminder: Date?
@@ -85,7 +74,9 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     var needsBack: Bool {
         pages.count == 1 && ArchiveText.contains(compact, ["裏面","裏側","裏も","つづく","次ページ"])
     }
-    var category: CaptureCategory {
+    var category: CaptureCategory { categoryOverride ?? automaticCategory }
+    var automaticCategory: CaptureCategory { CaptureCategory.documentType(in: pages) ?? sourceCategory }
+    private var sourceCategory: CaptureCategory {
         let s = compact
         if ArchiveText.contains(s, ["賞味期限","消費期限","原材料名","栄養成分表示","内容量"]) { return .food }
         if ArchiveText.contains(s, ["型番","model","品番","製造番号","定格電圧"]) { return .object }
@@ -123,7 +114,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     var preparation: Preparation? {
         guard let candidate = soleDate else { return nil }
         let s = compact
-        if category == .food {
+        if sourceCategory == .food {
             return candidate.label == "賞味期限" && !ArchiveText.contains(s, ["消費期限","製造日"]) ? .bestBefore : nil
         }
         if !["提出期限", "必着", "消印有効", "持参日", "返送期限", "締切", "期限"].contains(candidate.label) { return nil }
@@ -140,7 +131,8 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     // for an explicit class and activity, never unrelated families or products.
     var noticeKey: String? {
         let value = compact
-        guard category == .document || (category == .other && isRevision),
+        let source = sourceCategory
+        guard source == .document || (source == .other && isRevision),
               let group = value.range(of: #"[ぁ-んァ-ヶ一-龥a-z0-9]{1,10}組"#, options: .regularExpression),
               let event = ["遠足", "水遊び", "運動会", "発表会", "工作", "お泊まり", "参観日"].first(where: { value.contains($0) })
         else { return nil }
@@ -164,7 +156,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         guard !isCompleted, superseded != true, let candidate = soleDate,
               !ArchiveText.contains(compact, ["変更","延期","中止","訂正","未定","不要","予定","雨天","仮日程","改訂","取り消し","取消","場合","いずれか"]),
               candidate.isDeadline else { return nil }
-        if category == .food {
+        if sourceCategory == .food {
             guard ["賞味期限","消費期限"].contains(candidate.label),
                   !compact.contains("製造日"), !(compact.contains("消費期限") && compact.contains("賞味期限")) else { return nil }
         }
@@ -221,9 +213,25 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         return (best, nil)
     }
 
-    var searchIndex: String {
-        let fields = [alias, category.label, taskLabel ?? ""].map(ArchiveText.compact)
-        return (pages.map(\.searchIndex) + fields + [ArchiveText.stamp(createdAt)]).joined(separator: " ")
+    var searchIndex: RecordIndex { RecordIndex(self) }
+}
+
+struct RecordIndex: Sendable {
+    let category: CaptureCategory
+    private let text: String
+
+    init(_ record: CaptureRecord) {
+        category = record.category
+        let fields = [record.alias, category.label, category.isDocument ? "書類" : "", record.taskLabel ?? ""]
+        text = (record.pages.map(\.searchIndex) + fields.map(ArchiveText.compact) + [ArchiveText.stamp(record.createdAt)])
+            .joined(separator: " ")
+    }
+
+    func contains(_ word: String) -> Bool { text.contains(word) }
+
+    func matches(_ words: [String], filter: ArchiveFilter?) -> Bool {
+        if let filter, !filter.includes(category) { return false }
+        return words.allSatisfy(contains)
     }
 }
 

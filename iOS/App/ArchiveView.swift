@@ -44,14 +44,13 @@ struct ArchiveView<Actions: View>: View {
     @State private var path = [RecordLink]()
     @State private var query = ""
     @State private var shelf: Shelf = .all
-    @State private var category: CaptureCategory?
+    @State private var category: ArchiveFilter?
     @State private var started = false
     @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var filtered: [CaptureRecord] {
-        store.search(query).filter { record in
-            guard category == nil || category == record.category else { return false }
+        store.search(query, filter: category).filter { record in
             switch shelf {
             case .pinned: return record.isPinned
             case .finished: return record.isCompleted
@@ -96,9 +95,17 @@ struct ArchiveView<Actions: View>: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("種類", systemImage: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") {
                         Picker("種類", selection: $category) {
-                            Text("すべての種類").tag(nil as CaptureCategory?)
-                            ForEach(CaptureCategory.allCases, id: \.self) { item in
-                                Text(item.label).tag(Optional(item))
+                            Text("すべての種類").tag(nil as ArchiveFilter?)
+                            Section("書類") {
+                                Text(ArchiveFilter.documents.label).tag(Optional(ArchiveFilter.documents))
+                                ForEach(CaptureCategory.allCases.filter(\.isDocument), id: \.self) { item in
+                                    Text(item.label).tag(Optional(ArchiveFilter.category(item)))
+                                }
+                            }
+                            Section {
+                                ForEach(CaptureCategory.allCases.filter { !$0.isDocument }, id: \.self) { item in
+                                    Text(item.label).tag(Optional(ArchiveFilter.category(item)))
+                                }
                             }
                         }
                     }
@@ -317,7 +324,7 @@ private struct CaptureRow: View {
     }
 
     private func metadata(_ target: CapturePage?) -> some View {
-        var parts = [record.category.label]
+        var parts = [store.category(for: record).label]
         if context == .library && (target == nil || record.pages.count == 1) {
             let style = Date.FormatStyle.dateTime.locale(Locale(identifier: "ja_JP")).month().day()
             let thisYear = ArchiveText.calendar.isDate(record.createdAt, equalTo: .now, toGranularity: .year)

@@ -26,7 +26,7 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var schedulingIssue: ReminderIssue?
     @Published var errorMessage: String?
     private var version = 0
-    private var searchIndex = [UUID: String]()
+    private var searchIndex = [UUID: RecordIndex]()
     private var reading = false
     private let disk = ArchiveDisk(root: ArchiveStore.root)
     private let alarms = LocalAlarms()
@@ -77,16 +77,20 @@ final class ArchiveStore: ObservableObject {
         await PageReader.thumbnail(Self.fileURL(for: page), pixels: pixels)
     }
 
-    func search(_ query: String) -> [CaptureRecord] {
+    func category(for record: CaptureRecord) -> CaptureCategory {
+        searchIndex[record.id]?.category ?? record.category
+    }
+
+    func search(_ query: String, filter: ArchiveFilter? = nil) -> [CaptureRecord] {
         let words = ArchiveText.words(query)
-        if words.isEmpty { return records }
+        if words.isEmpty && filter == nil { return records }
         return records.filter { record in
-            guard let entry = searchIndex[record.id] else { return false }
-            return words.allSatisfy { entry.contains($0) }
+            searchIndex[record.id]?.matches(words, filter: filter) == true
         }
     }
 
     func setAlias(_ alias: String, for id: UUID) async { await edit(id, .alias(alias)) }
+    func setCategory(_ category: CaptureCategory?, for id: UUID) async { await edit(id, .category(category)) }
     func togglePin(_ id: UUID) async { await edit(id, .pin) }
     func toggleCompleted(_ id: UUID) async { await edit(id, .complete) }
     func delete(_ id: UUID) async { await edit(id, .delete) }
