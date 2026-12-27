@@ -5,8 +5,6 @@ import UIKit
 #endif
 import Vision
 
-/// Original camera bytes stay on disk. ImageIO applies the camera orientation
-/// while downsampling, avoiding a full-resolution UIKit decode for every row.
 enum PageReader {
     static func format(of data: Data) async throws -> String {
         try await Task.detached(priority: .userInitiated) {
@@ -49,18 +47,30 @@ enum PageReader {
 
     #endif
 
+    private static func recognize(_ handler: VNImageRequestHandler) throws -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["ja-JP", "en-US"]
+        // Never autocorrect model numbers and reference codes.
+        request.usesLanguageCorrection = false
+        try handler.perform([request])
+        return request
+    }
+
+    static func albumText(_ data: Data) async throws -> String {
+        try await Task.detached(priority: .utility) {
+            let request = try recognize(VNImageRequestHandler(data: data, options: [:]))
+            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        }.value
+    }
+
     static func read(_ page: CapturePage, at url: URL) async throws -> PageReading {
         try await Task.detached(priority: .utility) {
             try autoreleasepool {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                       let image = scaled(source, pixels: 3600) else { throw ArchiveError.unsupportedImage }
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["ja-JP", "en-US"]
-                // Never autocorrect model numbers and reference codes.
-                request.usesLanguageCorrection = false
                 let handler = VNImageRequestHandler(cgImage: image, options: [:])
-                try handler.perform([request])
+                let request = try recognize(handler)
                 var regions = [TextRegion]()
                 let lines = (request.results ?? []).compactMap { observation -> ArchiveText.Line? in
                     guard let best = observation.topCandidates(1).first else { return nil }

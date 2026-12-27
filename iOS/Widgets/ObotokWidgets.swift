@@ -47,7 +47,7 @@ private struct CaptureWidget: Widget {
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
         .configurationDisplayName("撮る・探す")
-        .description("カメラを開きます。横長のホーム画面用には検索・期限・家族もあります。")
+        .description("カメラを開きます。横長のホーム画面用には検索・期限・共有もあります。")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryInline, .accessoryRectangular])
     }
 }
@@ -96,7 +96,7 @@ private struct CaptureActions: View {
                     VStack(spacing: 0) {
                         action("探す", "magnifyingglass", "search")
                         action("期限", "calendar", "due")
-                        action("家族", "person.2", "family")
+                        action("共有", "person.2", "family")
                     }
                 }
             case .accessoryCircular:

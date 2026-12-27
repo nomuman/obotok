@@ -1,6 +1,13 @@
 import SwiftUI
 import AVFoundation
 import AVKit
+import CoreImage
+
+private extension AVCaptureConnection {
+    func usePortraitFraming() {
+        if isVideoRotationAngleSupported(90) { videoRotationAngle = 90 }
+    }
+}
 
 // All session changes, including start/stop, run in order on one queue.
 // The preview layer and hardware shutter interaction live on the main thread.
@@ -125,13 +132,16 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
         }
     }
 
-    func takePhoto(rotation: CGFloat, deliver: @escaping (Data?) -> Void) {
+    func takePhoto(deliver: @escaping (Data?) -> Void) {
         queue.async {
             guard self.wantsCamera, self.session.isRunning, self.completion == nil, let connection = self.output.connection(with: .video),
                   connection.isActive else { DispatchQueue.main.async { deliver(nil) }; return }
-            if connection.isVideoRotationAngleSupported(rotation) { connection.videoRotationAngle = rotation }
-            let settings = self.output.availablePhotoCodecTypes.contains(.hevc)
-                ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
+            connection.usePortraitFraming()
+            let formats = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                           kCVPixelFormatType_32BGRA]
+            let pixelFormat = formats.first(where: self.output.availablePhotoPixelFormatTypes.contains)
+            let settings = pixelFormat.map { AVCapturePhotoSettings(format: [kCVPixelBufferPixelFormatTypeKey as String: $0]) }
+                ?? AVCapturePhotoSettings()
             settings.photoQualityPrioritization = .balanced
             settings.isShutterSoundSuppressionEnabled = self.output.isShutterSoundSuppressionSupported
             self.requestID = settings.uniqueID
@@ -149,9 +159,24 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let data = error == nil ? photo.fileDataRepresentation() : nil
         let id = photo.resolvedSettings.uniqueID
-        queue.async { if id == self.requestID { self.finish(data) } }
+        queue.async {
+            guard id == self.requestID else { return }
+            let data = autoreleasepool { error == nil ? self.squarePhoto(photo) : nil }
+            self.finish(data)
+        }
+    }
+
+    private func squarePhoto(_ photo: AVCapturePhoto) -> Data? {
+        let image: CIImage
+        if let buffer = photo.pixelBuffer {
+            image = CIImage(cvPixelBuffer: buffer)
+        } else if let pixels = photo.cgImageRepresentation() {
+            image = CIImage(cgImage: pixels)
+        } else { return nil }
+        let value = photo.metadata[kCGImagePropertyOrientation as String] as? UInt32
+        let orientation = value.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+        return SquarePhoto.encode(image, orientation: orientation, preferHEIC: output.availablePhotoCodecTypes.contains(.hevc))
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
@@ -168,7 +193,6 @@ private final class Viewfinder: UIView {
     lazy var shutter = AVCaptureEventInteraction { [weak self] event in
         if event.phase == .ended { self?.onRelease?() }
     }
-    var rotation: AVCaptureDevice.RotationCoordinator?
     var engine: CameraEngine?
     var zoom: CGFloat = 1
     var startZoom: CGFloat = 1
@@ -176,20 +200,16 @@ private final class Viewfinder: UIView {
     func bind(_ engine: CameraEngine) {
         self.engine = engine
         preview.session = engine.session
-        preview.videoGravity = .resizeAspect
+        preview.videoGravity = .resizeAspectFill
+        clipsToBounds = true
         addInteraction(shutter)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focus(_:))))
         addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
-        if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) {
-            rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
-        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if let connection = preview.connection, connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
-        }
+        preview.connection?.usePortraitFraming()
     }
 
     @objc private func focus(_ tap: UITapGestureRecognizer) {
@@ -216,17 +236,15 @@ private final class Viewfinder: UIView {
 private struct CameraPreview: UIViewRepresentable {
     let engine: CameraEngine
     let enabled: Bool
-    let take: (CGFloat) -> Void
-    let linked: (Viewfinder) -> Void
+    let take: () -> Void
     func makeUIView(context: Context) -> Viewfinder {
         let view = Viewfinder()
         view.bind(engine)
-        linked(view)
         return view
     }
     func updateUIView(_ view: Viewfinder, context: Context) {
         view.shutter.isEnabled = enabled
-        view.onRelease = { [weak view] in take(view?.rotation?.videoRotationAngleForHorizonLevelCapture ?? 90) }
+        view.onRelease = take
         view.setNeedsLayout()
     }
     static func dismantleUIView(_ view: Viewfinder, coordinator: ()) {
@@ -234,8 +252,6 @@ private struct CameraPreview: UIViewRepresentable {
         view.preview.session = nil
     }
 }
-
-private final class PreviewLink: ObservableObject { weak var view: Viewfinder? }
 
 extension Color {
     static let shutter = Color(red: 1, green: 220 / 255, blue: 86 / 255)
@@ -254,7 +270,6 @@ struct NativeCamera<Accessory: View>: View {
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var engine = CameraEngine()
-    @StateObject private var preview = PreviewLink()
     @State private var busy = false
     @State private var unsaved: Data?
     @State private var note = ""
@@ -269,10 +284,9 @@ struct NativeCamera<Accessory: View>: View {
             Color(red: 9 / 255, green: 40 / 255, blue: 37 / 255).ignoresSafeArea()
             VStack(spacing: 0) {
                 ZStack {
-                    CameraPreview(engine: engine, enabled: canShoot, take: take, linked: { preview.view = $0 })
-                        .aspectRatio(3.0 / 4, contentMode: .fit)
+                    CameraPreview(engine: engine, enabled: canShoot, take: take)
                         .accessibilityHidden(true)
-                        .overlay { guides.padding(12) }
+                        .overlay { guides }
                         .overlay(alignment: .topLeading) {
                             if engine.hasTorch && engine.state == .live {
                                 Button { engine.toggleTorch() } label: {
@@ -295,13 +309,15 @@ struct NativeCamera<Accessory: View>: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(red: 7 / 255, green: 30 / 255, blue: 28 / 255))
                         .overlay { guides }
-                        .padding(.horizontal, 24)
                     }
                 }
+                .aspectRatio(1, contentMode: .fit)
+                .padding(.horizontal, engine.state == .live ? 0 : 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 #if OBOTOK_APP
                 .padding(.top, engine.state == .live ? 56 : 86)
                 #endif
+                .animation(.easeInOut(duration: 0.2), value: engine.state == .live)
                 VStack(spacing: 8) {
                     accessory
                     if !note.isEmpty {
@@ -313,7 +329,7 @@ struct NativeCamera<Accessory: View>: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
                 .frame(minHeight: 58, alignment: .bottom)
-                Button { take(preview.view?.rotation?.videoRotationAngleForHorizonLevelCapture ?? 90) } label: {
+                Button(action: take) {
                     ZStack {
                         Circle().stroke(canShoot ? .white : Color(red: 0.59, green: 0.66, blue: 0.62), lineWidth: 2)
                         Circle().fill(canShoot ? accent : Color(red: 0.41, green: 0.49, blue: 0.46))
@@ -321,6 +337,7 @@ struct NativeCamera<Accessory: View>: View {
                         if busy { ProgressView().tint(.black) }
                     }.frame(width: 65, height: 65).contentShape(Circle())
                 }
+                .animation(.easeOut(duration: 0.14), value: busy)
                 .accessibilityLabel("撮る").accessibilityIdentifier("capture")
                 .disabled(!canShoot)
                 .padding(.bottom, 24)
@@ -364,7 +381,14 @@ struct NativeCamera<Accessory: View>: View {
                 if typeSize.isAccessibilitySize {
                     importButton
                 } else {
+                    #if OBOTOK_APP
+                    Image(.firstPhoto).resizable().scaledToFit()
+                        .frame(width: 156, height: 126).padding(.vertical, 10)
+                        .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+                        .accessibilityHidden(true)
+                    #else
                     PhotoStack().frame(width: 102, height: 112).padding(.top, 12).padding(.bottom, 22)
+                    #endif
                 }
                 cameraIssue
                 if !typeSize.isAccessibilitySize { importButton }
@@ -401,7 +425,11 @@ struct NativeCamera<Accessory: View>: View {
         if let photoImport {
             Button(action: photoImport.action) {
                 ViewThatFits(in: .horizontal) {
+                    #if OBOTOK_APP
+                    Label { Text(photoImport.title) } icon: { PaperIcon(.pocketPhotos, size: 28) }
+                    #else
                     Label(photoImport.title, systemImage: "photo.on.rectangle")
+                    #endif
                     Text(photoImport.title)
                     Text("写真を選ぶ")
                 }
@@ -420,13 +448,13 @@ struct NativeCamera<Accessory: View>: View {
         }
     }
 
-    private func take(_ angle: CGFloat) {
+    private func take() {
         guard canShoot else { return }
         busy = true
         willCapture()
         beginSaveWindow()
         note = ""
-        engine.takePhoto(rotation: angle) { data in
+        engine.takePhoto { data in
             guard let data else {
                 busy = false
                 endSaveWindow()
@@ -488,8 +516,8 @@ private struct PhotoStack: View {
         let paper = Color(red: 1, green: 0.99, blue: 0.95)
         let ink = Color(red: 0.08, green: 0.24, blue: 0.20)
         ZStack {
-            paper.rotationEffect(.degrees(23))
-            Color.shutter.rotationEffect(.degrees(11))
+            paper.offset(x: 12, y: -12)
+            Color.shutter.offset(x: 6, y: -6)
             Canvas { context, _ in
                 context.fill(Path(CGRect(x: 0, y: 0, width: 102, height: 112)), with: .color(paper))
                 context.fill(Path(CGRect(x: 6, y: 6, width: 90, height: 84)),
@@ -515,7 +543,7 @@ private struct PhotoStack: View {
                 context.fill(Path(CGRect(x: 14, y: 100, width: 26, height: 2.8)), with: .color(ink))
             }
         }
-        .rotationEffect(.degrees(-6)).shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+        .offset(x: -6, y: 6).shadow(color: .black.opacity(0.25), radius: 5, y: 3)
         .accessibilityHidden(true)
     }
 }

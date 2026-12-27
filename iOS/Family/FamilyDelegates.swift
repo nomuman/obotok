@@ -2,8 +2,6 @@ import CloudKit
 import SwiftUI
 import UIKit
 
-/// SwiftUI scenes receive invitations in connection options on launch, or on
-/// their existing window scene after launch. Neither path turns on photo upload.
 @MainActor
 final class FamilyAppDelegate: NSObject, UIApplicationDelegate {
     func application(
@@ -25,7 +23,7 @@ final class FamilyWindowSceneDelegate: NSObject, UIWindowSceneDelegate {
         options connectionOptions: UIScene.ConnectionOptions
     ) {
         if let invitation = connectionOptions.cloudKitShareMetadata {
-            FamilyStore.shared.receive(invitation)
+            AlbumStore.shared.receive(invitation)
         } else if let shortcut = connectionOptions.shortcutItem {
             _ = route(shortcut)
         }
@@ -47,7 +45,7 @@ final class FamilyWindowSceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 
     func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
-        FamilyStore.shared.receive(metadata)
+        AlbumStore.shared.receive(metadata)
     }
 }
 
@@ -73,7 +71,7 @@ struct FamilyParticipants: UIViewControllerRepresentable {
 
         init(complete: @escaping (Error?) -> Void) { self.complete = complete }
 
-        func itemTitle(for csc: UICloudSharingController) -> String? { "Obotokの家族" }
+        func itemTitle(for csc: UICloudSharingController) -> String? { csc.share?[CKShare.SystemFieldKey.title] as? String ?? "共有アルバム" }
         func cloudSharingControllerDidSaveShare(_ csc: UICloudSharingController) { complete(nil) }
         func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) { complete(nil) }
         func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {

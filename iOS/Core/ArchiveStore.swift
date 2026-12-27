@@ -25,11 +25,18 @@ final class ArchiveStore: ObservableObject {
     @Published private(set) var scheduled: Set<UUID> = []
     @Published private(set) var schedulingIssue: ReminderIssue?
     @Published var errorMessage: String?
-    private var version = 0
+    private var saved: ArchiveSnapshot?
+    private var pending: [(id: UUID, edit: RecordEdit)] = []
+    private var writer: Task<Void, Never>?
+    var savedRecords: [CaptureRecord] { saved?.records ?? [] }
     private var searchIndex = [UUID: RecordIndex]()
     private var reading = false
-    private let disk = ArchiveDisk(root: ArchiveStore.root)
+    private let disk: ArchiveDisk
     private let alarms = LocalAlarms()
+
+    init(disk: ArchiveDisk = ArchiveDisk(root: ArchiveStore.root)) {
+        self.disk = disk
+    }
 
     private nonisolated static var root: URL {
         URL.applicationSupportDirectory.appendingPathComponent("Obotok", isDirectory: true)
@@ -48,7 +55,6 @@ final class ArchiveStore: ObservableObject {
     }
 
     /// Return only after the private image and its manifest have both been written.
-    /// Neither Vision nor iCloud is on this path. Importers retire their source after success.
     @discardableResult
     func capture(_ data: Data, addingTo id: UUID? = nil, sourceID: UUID? = nil,
                  capturedAt: Date = .now) async throws -> UUID {
@@ -72,9 +78,18 @@ final class ArchiveStore: ObservableObject {
     }
 
     func record(_ id: UUID) -> CaptureRecord? { records.first { $0.id == id } }
+
+    func reminderStatus(for record: CaptureRecord) -> ReminderStatus {
+        record.reminderStatus(now: .now, confirmed: scheduled.contains(record.id), hasIssue: schedulingIssue != nil)
+    }
+
     func data(for page: CapturePage) async throws -> Data { try await disk.data(page) }
     func thumbnail(for page: CapturePage, pixels: Int = 420) async -> UIImage? {
         await PageReader.thumbnail(Self.fileURL(for: page), pixels: pixels)
+    }
+
+    func automaticCategory(for record: CaptureRecord) -> CaptureCategory {
+        searchIndex[record.id]?.automaticCategory ?? record.automaticCategory
     }
 
     func category(for record: CaptureRecord) -> CaptureCategory {
@@ -89,10 +104,17 @@ final class ArchiveStore: ObservableObject {
         }
     }
 
-    func setAlias(_ alias: String, for id: UUID) async { await edit(id, .alias(alias)) }
-    func setCategory(_ category: CaptureCategory?, for id: UUID) async { await edit(id, .category(category)) }
-    func togglePin(_ id: UUID) async { await edit(id, .pin) }
-    func toggleCompleted(_ id: UUID) async { await edit(id, .complete) }
+    func setAlias(_ alias: String, for id: UUID) { enqueue(id, .alias(alias)) }
+    func setCategory(_ category: CaptureCategory?, for id: UUID) { enqueue(id, .category(category)) }
+
+    func togglePin(_ id: UUID) {
+        if let record = record(id) { enqueue(id, .pinned(!record.isPinned)) }
+    }
+
+    func toggleCompleted(_ id: UUID) {
+        if let record = record(id) { enqueue(id, .completed(!record.isCompleted)) }
+    }
+
     func delete(_ id: UUID) async { await edit(id, .delete) }
     func retry(_ id: UUID) async { await edit(id, .retry) }
     func forgetRule(for id: UUID) async { await edit(id, .forget) }
@@ -123,7 +145,46 @@ final class ArchiveStore: ObservableObject {
         }
     }
 
+    private func enqueue(_ id: UUID, _ edit: RecordEdit) {
+        pending.append((id, edit))
+        publishRecords()
+        if writer == nil { writer = Task { await saveEdits() } }
+    }
+
+    func finishEdits() async { await writer?.value }
+
+    private func saveEdits() async {
+        defer { writer = nil }
+        while let next = pending.first {
+            do {
+                let state = try await disk.change(next.id, .edit(next.edit))
+                pending.removeFirst()
+                apply(state)
+            } catch {
+                pending.removeFirst()
+                publishRecords()
+                errorMessage = "変更を保存できませんでした。空き容量とロック解除を確認して、もう一度お試しください。"
+            }
+        }
+    }
+
+    private func publishRecords() {
+        guard let saved else { return }
+        var visible = saved.records
+        searchIndex = saved.index
+        for (id, edit) in pending {
+            guard let i = visible.firstIndex(where: { $0.id == id }) else { continue }
+            edit.apply(to: &visible[i])
+            switch edit {
+            case .alias, .category: searchIndex[id]?.updateLabels(from: visible[i])
+            case .pinned, .completed: break
+            }
+        }
+        records = visible
+    }
+
     private func edit(_ id: UUID, _ action: ArchiveDisk.Change) async {
+        await finishEdits()
         do { apply(try await disk.change(id, action)) }
         catch {
             if let current = try? await disk.load() { apply(current) }
@@ -140,14 +201,17 @@ final class ArchiveStore: ObservableObject {
 
     // A slower caller may resume with a snapshot superseded by another write.
     private func apply(_ state: ArchiveSnapshot, refresh: Bool = false) {
-        guard state.version > version || (refresh && state.version == version) else { return }
-        version = state.version
-        records = state.records
-        searchIndex = state.index
+        let version = saved?.version ?? 0
+        guard state.version > version || (refresh && state.version == version) else {
+            publishRecords()
+            return
+        }
+        saved = state
+        publishRecords()
         autoReminders = state.options.autoSince != nil
         settingsRecovered = state.settingsRecovered
         ready = true
-        alarms.reconcile(records, unavailable: state.unavailable, force: refresh, report: alarmReport)
+        alarms.reconcile(state.records, unavailable: state.unavailable, force: refresh, report: alarmReport)
         if !reading && records.contains(where: \.isProcessing) {
             reading = true
             Task { await drain() }

@@ -1,3 +1,2 @@
-// All bundle, app group and CloudKit identifiers derive from this base.
 OBOTOK_ID = jp.nomuman.obotok
 #include? "Local.xcconfig"

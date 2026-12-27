@@ -28,3 +28,7 @@ __pycache__/
 *.ipa
 *.dSYM/
 *.dSYM.zip
+
+.wrangler/
+.dev.vars*
+backend/wrangler.local.jsonc

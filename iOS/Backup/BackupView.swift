@@ -7,8 +7,10 @@ struct SealedExportButton: View {
     @State private var showing = false
 
     var body: some View {
-        Button("暗号化して書き出す", systemImage: "lock.doc") { showing = true }
-            .sheet(isPresented: $showing) { BackupView(record: record).privacyCover() }
+        Button { showing = true } label: {
+            PaperLabel(title: "暗号化して書き出す", icon: .pocketLock)
+        }
+        .sheet(isPresented: $showing) { BackupView(record: record).privacyCover() }
     }
 }
 
@@ -16,8 +18,10 @@ struct RestoreButton: View {
     @State private var showing = false
 
     var body: some View {
-        Button("暗号化ファイルを開く", systemImage: "doc.badge.arrow.up") { showing = true }
-            .sheet(isPresented: $showing) { BackupView(record: nil).privacyCover() }
+        Button { showing = true } label: {
+            PaperLabel(title: "暗号化ファイルを開く", icon: .pocketKeyFile, size: 32)
+        }
+        .sheet(isPresented: $showing) { BackupView(record: nil).privacyCover() }
     }
 }
 
@@ -136,7 +140,9 @@ private struct BackupView: View {
 
     @ViewBuilder private var restore: some View {
         Section {
-            Button(document == nil ? "ファイルを選ぶ" : "選び直す") { choosing = true }
+            Button { choosing = true } label: {
+                PaperLabel(title: document == nil ? "ファイルを選ぶ" : "選び直す", icon: .pocketKeyFile, size: 32)
+            }
             if let document {
                 SecureField("復元キー", text: $key)
                     .textInputAutocapitalization(.never)

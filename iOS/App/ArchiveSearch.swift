@@ -3,6 +3,7 @@ import SwiftUI
 struct ArchiveSearch: View {
     @Binding var category: ArchiveFilter?
     @Binding var shelf: Shelf
+    let capture: () -> Void
     @EnvironmentObject private var store: ArchiveStore
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -14,10 +15,12 @@ struct ArchiveSearch: View {
         VStack(spacing: 0) {
             searchLine
             VStack(spacing: 0) {
-                if !typeSize.isAccessibilitySize { filters(count: results.count) }
+                if !typeSize.isAccessibilitySize && !store.records.isEmpty { filters(count: results.count) }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if typeSize.isAccessibilitySize { filters(count: results.count).padding(.horizontal, -22) }
+                        if typeSize.isAccessibilitySize && !store.records.isEmpty {
+                            filters(count: results.count).padding(.horizontal, -22)
+                        }
                         if !store.ready {
                             ProgressView("読み込み中").frame(maxWidth: .infinity)
                         } else if results.isEmpty {
@@ -29,18 +32,23 @@ struct ArchiveSearch: View {
                         }
                     }.padding(.horizontal, 22)
                 }
+                .defaultScrollAnchor(results.isEmpty && !typeSize.isAccessibilitySize ? .center : .top, for: .alignment)
                 .scrollDismissesKeyboard(.interactively)
             }
             .sheetEdge()
+            .animation(.easeOut(duration: 0.18), value: shelf)
+            .animation(.easeOut(duration: 0.18), value: category)
         }
         .background(Paper.desk.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { typing = true }
+        .onChange(of: store.ready, initial: true) { _, ready in
+            typing = ready && !store.records.isEmpty
+        }
     }
 
     private var searchLine: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .medium))
+        HStack(spacing: 8) {
+            PaperIcon(.pocketSearch, size: 29)
             TextField("写真の文字・型番・呼び名", text: $query, prompt: Text(""))
                 .focused($typing).submitLabel(.search).textFieldStyle(.plain)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -55,17 +63,24 @@ struct ArchiveSearch: View {
                     }
                 }
                 .accessibilityIdentifier("searchQuery")
+            if !query.isEmpty {
+                Button(action: resetQuery) {
+                    Image(systemName: "xmark.circle.fill").iconTarget(19).foregroundStyle(Paper.onDesk)
+                }.accessibilityLabel("検索語を消す")
+            }
             Button { dismiss() } label: {
-                if typeSize.isAccessibilitySize {
-                    Image(systemName: "xmark").iconTarget()
-                } else {
-                    Text("閉じる").font(.seed(.callout, weight: .semibold))
-                        .frame(minWidth: 44, minHeight: 44).fixedSize()
-                }
+                Text("閉じる").font(.seed(.callout, weight: .semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .frame(minWidth: 44, minHeight: 44).fixedSize()
             }.accessibilityLabel("閉じる")
         }
         .foregroundStyle(Paper.chalk).buttonStyle(.plain)
         .frame(minHeight: 56).padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 17)
+    }
+
+    private func resetQuery() {
+        query = ""
+        typing = true
     }
 
     private var filtering: Bool { shelf != .all || category != nil }
@@ -77,8 +92,9 @@ struct ArchiveSearch: View {
                 ArchiveFilters(category: $category, shelf: $shelf)
             } label: {
                 HStack(spacing: 8) {
-                    Text(filtering ? filters.joined(separator: "・") : "すべての種類")
+                    Text(filtering ? filters.joined(separator: "・") : (typeSize.isAccessibilitySize ? "絞り込む" : "すべての種類"))
                     Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 18, weight: .medium)).accessibilityHidden(true)
                 }.font(.seed(.subheadline, weight: .semibold)).frame(minHeight: 44)
             }
             if filtering {
@@ -92,18 +108,26 @@ struct ArchiveSearch: View {
         .buttonStyle(.plain).padding(.horizontal, 22).padding(.top, 10)
     }
 
-    private var empty: some View {
-        VStack(spacing: 16) {
-            Text(store.records.isEmpty ? "まだ写真がありません" : "見つかりませんでした").font(.seed(.headline))
-            if filtering {
-                Button("すべての写真から探す") { category = nil; shelf = .all }
-                    .frame(minHeight: 44)
-            } else if !query.isEmpty {
-                Button("検索をやり直す") { query = ""; typing = true }
-                    .frame(minHeight: 44)
+    @ViewBuilder private var empty: some View {
+        if store.records.isEmpty {
+            ArchivePrompt(image: .firstPhoto, title: "まだ写真がありません",
+                          message: "写真に写った言葉や型番で探せます。",
+                          button: "最初の1枚を撮る",
+                          icon: PaperIcon(.pocketCamera, size: 26), compact: typing, action: capture)
+        } else if filtering {
+            ArchivePrompt(image: .findPaper, title: "条件に合う写真はありません",
+                          message: query.isEmpty ? "種類やピン留めなどの絞り込みを外せます。" : "同じ言葉で、絞り込みを外して探せます。",
+                          button: "すべての写真から探す",
+                          icon: Image(systemName: "line.3.horizontal.decrease.circle"), compact: typing) {
+                category = nil
+                shelf = .all
             }
+        } else {
+            ArchivePrompt(image: .findPaper, title: "見つかりませんでした",
+                          message: "短い言葉や型番の一部で試してください。",
+                          button: "検索をやり直す",
+                          icon: PaperIcon(.pocketRetry, size: 25), compact: typing, action: resetQuery)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 32)
     }
 }
 
@@ -111,6 +135,7 @@ private struct SearchMatch: View {
     let record: CaptureRecord
     let query: String
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var store: ArchiveStore
     @ScaledMetric(relativeTo: .callout) private var stripHeight = 52
 
     var body: some View {
@@ -118,37 +143,47 @@ private struct SearchMatch: View {
         let page = match?.page ?? record.pages.first
         let line = match?.line ?? page?.matchingLine(query)
         NavigationLink(value: ArchiveRoute.record(record.id, page: page?.id, query: query)) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Text(record.title).font(.seed(.body, weight: .bold)).tracking(-0.35)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 15, weight: .medium))
+            HStack(spacing: 14) {
+                if let page, line == nil, !typeSize.isAccessibilitySize {
+                    PageThumbnail(page: page)
+                        .frame(width: 58, height: 58)
+                        .photoCorners(border: 2)
                 }
-                if let page {
-                    PagePhoto(page: page, placement: .excerpt, line: line, query: query)
-                        .frame(height: stripHeight)
-                        .background(Paper.sheet)
-                        .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
-                        .accessibilityElement(children: .ignore).accessibilityLabel(line ?? "")
-                    HStack(spacing: 7) {
-                        if record.isPinned { Image(systemName: "pin.fill").accessibilityLabel("ピン留め") }
-                        if record.isCompleted { Image(systemName: "checkmark.circle.fill").accessibilityLabel("完了") }
-                        if record.pages.count > 1, match != nil {
+                VStack(alignment: .leading, spacing: line == nil ? 4 : 10) {
+                    HStack(spacing: 8) {
+                        Text(record.title).font(.seed(.body, weight: .bold)).tracking(-0.35)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Paper.soft).accessibilityHidden(true)
+                    }
+                    if let page, let line {
+                        PagePhoto(page: page, placement: .excerpt, line: line, query: query)
+                            .frame(height: stripHeight)
+                            .background(Paper.sheet)
+                            .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(line)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if record.isPinned { PaperIcon(.pocketPin, size: 19, label: "ピン留め") }
+                        if record.isCompleted { PaperIcon(.pocketCheck, size: 19, label: "完了") }
+                        if let match, record.pages.count > 1 {
                             Ribbon().fill(Paper.gold).frame(width: 11, height: 16)
-                            Text(record.pagePosition(page))
+                            Text(record.pagePosition(match.page))
                         } else {
-                            Text("\(PrintDate.recorded(record.createdAt))に記録")
-                            if record.pages.count > 1 { Text("全\(record.pages.count)枚") }
+                            let category = line == nil && !typeSize.isAccessibilitySize ? store.category(for: record).label + "　" : ""
+                            let count = record.pages.count > 1 ? "　全\(record.pages.count)枚" : ""
+                            Text(category + PrintDate.recorded(record.createdAt) + count)
                         }
                     }
                     .font(.seed(14, relativeTo: .subheadline)).foregroundStyle(Paper.soft)
                 }
             }
-            .multilineTextAlignment(.leading).padding(.top, 12).padding(.bottom, 16)
+            .multilineTextAlignment(.leading).padding(.vertical, 14)
             .overlay(alignment: .bottom) { Paper.rule.frame(height: 1) }
             .contentShape(Rectangle()).accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .contextMenu { RecordActions(record: record) }
     }
 }

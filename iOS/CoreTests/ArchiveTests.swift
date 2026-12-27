@@ -7,6 +7,22 @@ final class ArchiveTests: XCTestCase {
         calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 12))!
     }
 
+    func testUpdatingLabelsKeepsDocumentTextAndRestoresAutomaticCategory() {
+        var record = sample("FN-5280K")
+        let automatic = record.automaticCategory
+        var index = record.searchIndex
+        RecordEdit.alias("寝室の加湿器").apply(to: &record)
+        RecordEdit.category(.manual).apply(to: &record)
+        index.updateLabels(from: record)
+        XCTAssertTrue(index.matches(ArchiveText.words("寝室 保証書 5280"), filter: .documents))
+        RecordEdit.category(nil).apply(to: &record)
+        RecordEdit.alias("").apply(to: &record)
+        index.updateLabels(from: record)
+        XCTAssertEqual(index.category, automatic)
+        XCTAssertFalse(index.contains("寝室"))
+        XCTAssertTrue(index.matches(ArchiveText.words("5280"), filter: .category(automatic)))
+    }
+
     private func reading(_ text: String, confidence: Float = 1) -> PageReading {
         let dates = text.components(separatedBy: .newlines).flatMap {
             ArchiveText.candidates(line: $0, confidence: confidence, takenAt: now, calendar: calendar)
@@ -40,6 +56,36 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(earlier.preparationLine, "牛乳パックを洗って乾かす")
         XCTAssertEqual(earlier.bringTitle, "牛乳パックを持っていく")
         XCTAssertNil(earlier.reminder)
+    }
+
+    func testReminderOpensTheDeadlinePageOnlyWhenTheDateIsClear() {
+        var notice = sample("冬の工作")
+        let text = "持参日 2027年1月8日\n牛乳パックを洗って乾かす"
+        let page = CapturePage(id: UUID(), recordID: notice.id, format: "jpg", createdAt: now,
+                               text: text, dates: reading(text).dates, pending: false)
+        notice.pages.append(page)
+        XCTAssertEqual(notice.reminderPage?.id, page.id)
+        XCTAssertEqual(notice.matchingPage(for: "冬の工作")?.page.id, notice.pages.first?.id)
+        notice.pages[0].dates = reading("提出期限 2027年1月5日").dates
+        XCTAssertNil(notice.reminderPage)
+        notice.pages[0].dates = []
+        notice.pages[1].pending = true
+        XCTAssertNil(notice.reminderPage)
+        XCTAssertNil(sample("卓上送風機").reminderPage)
+    }
+
+    func testReminderStatusRequiresConfirmationForTheCurrentRecord() throws {
+        var notice = sample("持参日 2027年1月8日\n牛乳パックを洗って乾かす")
+        let proposal = try XCTUnwrap(notice.suggestion(now: now, calendar: calendar))
+        let due = notice.widgetDeadline
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: true, hasIssue: true), .unbooked)
+        notice.reminder = proposal
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, hasIssue: false), .checking)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, hasIssue: true), .unconfirmed)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: true, hasIssue: true), .scheduled)
+        XCTAssertEqual(notice.reminderStatus(now: proposal, confirmed: true, hasIssue: false), .elapsed)
+        XCTAssertEqual(notice.widgetDeadline, due)
+        XCTAssertNotEqual(notice.widgetDeadline, proposal)
     }
 
     func testPreparationDoesNotOverrideExceptionsOrReadAnUnrelatedPage() {
@@ -166,11 +212,11 @@ final class ArchiveTests: XCTestCase {
         let bytes = Data([7, 8, 9])
         let (id, initial) = try await disk.insert(bytes, format: "jpg", addingTo: nil, sourceID: nil, at: now)
         let page = try XCTUnwrap(initial.records.first?.pages.first)
-        _ = try await disk.change(id, .alias("夏の準備"))
-        _ = try await disk.change(id, .pin)
+        _ = try await disk.change(id, .edit(.alias("夏の準備")))
+        _ = try await disk.change(id, .edit(.pinned(true)))
         let alarm = now.addingTimeInterval(3600)
         _ = try await disk.change(id, .reminder(alarm, remember: false), now: now)
-        _ = try await disk.change(id, .category(.health))
+        _ = try await disk.change(id, .edit(.category(.health)))
         let processed = try await disk.finish(page, reading: reading("２組 遠足のお知らせ\n持参日 2027年1月8日\n持ち物 水筒"))
         XCTAssertEqual(processed.index[id]?.category, .health)
         let reopened = ArchiveDisk(root: root)
@@ -184,7 +230,7 @@ final class ArchiveTests: XCTestCase {
         XCTAssertTrue(item.isPinned)
         XCTAssertTrue(item.optedOut)
         XCTAssertEqual(state.index[id]?.matches(ArchiveText.words("医療 夏の準備"), filter: .category(.health)), true)
-        let reset = try await reopened.change(id, .category(nil))
+        let reset = try await reopened.change(id, .edit(.category(nil)))
         XCTAssertEqual(reset.index[id]?.category, .school)
         XCTAssertEqual(reset.index[id]?.contains("医療"), false)
         let again = try await ArchiveDisk(root: root).load()
@@ -381,8 +427,8 @@ final class ArchiveTests: XCTestCase {
         let (_, repeated) = try await second.insert(bytes, format: "jpg", addingTo: nil, sourceID: id, at: now)
         XCTAssertEqual(repeated.records.count, 1)
         XCTAssertEqual(repeated.records.first?.pages.count, 1)
-        _ = try await second.change(id, .alias("寝室"))
-        _ = try await second.change(id, .pin)
+        _ = try await second.change(id, .edit(.alias("寝室")))
+        _ = try await second.change(id, .edit(.pinned(true)))
         let processed = try await second.finish(page, reading: reading("型番 ABC"))
         XCTAssertEqual(processed.records.first?.title, "寝室")
         XCTAssertEqual(processed.records.first?.isPinned, true)

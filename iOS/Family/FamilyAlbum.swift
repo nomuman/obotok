@@ -1,199 +1,130 @@
 import SwiftUI
-import UIKit
 
-struct FamilyAlbum: View {
-    let store: FamilyStore
-    let group: FamilyGroup
-    let importPhoto: FamilyImport?
-    @Environment(\.scenePhase) private var phase
-    @State private var posts = [FamilyPost]()
-    @State private var selected: FamilyPost?
-    @State private var failure: String?
-    @State private var loading = true
-    @State private var revision = UUID()
+struct FamilyReceiver: View {
+    let importPhoto: FamilyImport
+    let open: (Destination) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var editing: Bool
+    @State private var input = ""
+    @State private var received: Data?
+    @State private var busy = false
+    @State private var message: String?
+    @State private var saved: UUID?
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 18) {
-                ForEach(posts) { post in
-                    Button { selected = post } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Rectangle().fill(.quaternary)
-                                .aspectRatio(1, contentMode: .fit)
-                                .overlay {
-                                    if let image = UIImage(data: post.thumbnail) {
-                                        Image(uiImage: image).resizable().scaledToFill()
-                                    }
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(post.date, format: .dateTime.month().day().hour().minute())
-                                .font(.seed(.caption))
-                            Text(post.mine ? "自分" : "家族")
-                                .font(.seed(.caption)).foregroundStyle(.secondary)
-                        }
+            VStack(alignment: .leading, spacing: editing ? 12 : 18) {
+                if let saved {
+                    PaperLabel(title: "一覧に保存しました", icon: .pocketCheck, size: 46)
+                        .font(.seed(.title2, weight: .bold))
+                    Button("保存した写真を見る") { open(.detail(saved)) }.buttonStyle(PaperButton())
+                } else if let received, let photo = UIImage(data: received) {
+                    Text("この1枚を保存しますか？").font(.seed(.title2, weight: .bold))
+                    PhotoPreviewButton(photo: photo, title: "受け取った写真") {
+                        Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 400)
+                            .expandBadge().frame(maxWidth: .infinity).privacySensitive()
                     }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding()
-        }
-        .overlay {
-            if let failure {
-                VStack {
-                    Text(failure)
-                    Button("再読み込み") { Task { await reload() } }
-                }.padding()
-            } else if loading && posts.isEmpty {
-                ProgressView()
-            } else if posts.isEmpty {
-                Text("共有した写真がここに並びます。").foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle(group.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await reload() }
-        .refreshable { await reload() }
-        .onChange(of: phase) { _, current in
-            if current == .active { Task { await reload() } }
-        }
-        .sheet(item: $selected) { post in
-            FamilyPreview(store: store, group: group, post: post, importPhoto: importPhoto) {
-                posts.removeAll { $0.id == post.id }
-            }
-            .privacyCover()
-        }
-    }
-
-    private func reload() async {
-        let request = UUID()
-        revision = request
-        loading = true
-        failure = nil
-        defer { if request == revision { loading = false } }
-        do {
-            let photos = try await store.posts(in: group)
-            guard request == revision, !Task.isCancelled else { return }
-            posts = photos
-            if let shown = selected, !photos.contains(where: { $0.id == shown.id }) { selected = nil }
-        } catch {
-            guard request == revision, !Task.isCancelled else { return }
-            posts = []
-            selected = nil
-            failure = FamilyIssue.explain(error)
-        }
-    }
-}
-
-private struct FamilyPreview: View {
-    let store: FamilyStore
-    let group: FamilyGroup
-    let post: FamilyPost
-    let importPhoto: FamilyImport?
-    let withdrawn: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var bytes: Data?
-    @State private var image: UIImage?
-    @State private var failure: String?
-    @State private var exporting = false
-    @State private var confirming = false
-    @State private var busy = false
-    @State private var imported = false
-    @State private var zoom: CGFloat = 1
-    @GestureState private var magnification: CGFloat = 1
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                if let image {
-                    GeometryReader { geometry in
-                        let scale = min(5, max(1, zoom * magnification))
-                        ScrollView([.horizontal, .vertical]) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: geometry.size.width * scale, height: geometry.size.height * scale)
-                                .onTapGesture(count: 2) { zoom = zoom > 1 ? 1 : 2.5 }
-                                .accessibilityLabel("共有された写真")
-                        }
-                        .simultaneousGesture(
-                            MagnifyGesture()
-                                .updating($magnification) { value, state, _ in state = value.magnification }
-                                .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) }
-                        )
+                    .disabled(busy)
+                    if let message { Text(message).foregroundStyle(Paper.danger) }
+                    if busy {
+                        ProgressView("保存中").frame(maxWidth: .infinity, minHeight: 58)
+                    } else {
+                        Button("この端末に保存") { save(received) }.buttonStyle(PaperButton())
+                        Button("保存せずに戻る") { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    if let importPhoto, let bytes {
-                        Button(imported ? "手元に保存しました" : "自分のObotokに保存") {
-                            perform {
-                                try await importPhoto(bytes)
-                                imported = true
-                            }
-                        }
-                        .disabled(busy || imported)
-                        .buttonStyle(.borderedProminent)
-                    }
-                } else if failure == nil {
-                    ProgressView()
-                }
-                if let failure {
-                    Text(failure).foregroundStyle(.red)
-                    if image == nil { Button("再読み込み") { Task { await read() } } }
+                } else {
+                    receiver
                 }
             }
-            .font(.seed(.body))
-            .padding(.vertical)
-            .navigationTitle(post.date.formatted(date: .abbreviated, time: .shortened))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }.disabled(busy)
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button("写真を送る", systemImage: "square.and.arrow.up") { exporting = true }
-                        .disabled(image == nil || busy)
-                    if group.owned || (post.mine && group.canSend) {
-                        Button("共有分を削除", systemImage: "trash", role: .destructive) { confirming = true }
-                            .disabled(busy)
-                    }
-                }
-            }
-            .sheet(isPresented: $exporting) {
-                if let image { FamilyExport(photo: image) }
-            }
-            .alert("共有分を削除しますか？", isPresented: $confirming) {
-                Button("削除", role: .destructive) {
-                    perform {
-                        try await store.withdraw(post, in: group)
-                        withdrawn()
-                        dismiss()
-                    }
-                }
-                Button("キャンセル", role: .cancel) {}
-            } message: {
-                Text("家族の一覧から消えます。すでに各自が保存したコピーは残ります。")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, editing ? 12 : 24).disabled(busy)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .foregroundStyle(Paper.ink).tint(Paper.ink)
+        .background(Paper.page.ignoresSafeArea())
+        .navigationTitle("コードで受け取る").navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(busy)
         .interactiveDismissDisabled(busy)
-        .task { await read() }
     }
 
-    private func read() async {
-        failure = nil
-        do {
-            let data = try await store.read(post, in: group)
-            guard let photo = UIImage(data: data) else { throw FamilyIssue.image }
-            bytes = data
-            image = photo
-        } catch { failure = FamilyIssue.explain(error) }
+    @ViewBuilder private var receiver: some View {
+        if !editing {
+            HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize { PaperIcon(.pocketLetter, size: 48) }
+                Text("受け取りコード").font(.seed(.title2, weight: .bold)).marked(Paper.highlight)
+            }
+            .accessibilityAddTraits(.isHeader)
+        }
+        Text("信頼できる相手から届いたコードを、作成から24時間以内に貼り付けてください。")
+            .font(.seed(.callout)).lineSpacing(3)
+        let layout = typeSize >= .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            SecureField("受け取りコード", text: $input,
+                        prompt: Text("OB1 で始まるコード").foregroundStyle(Paper.soft))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .font(.seed(.callout))
+                .focused($editing).submitLabel(.done).onSubmit { editing = false }
+                .onChange(of: input) { message = nil }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(Paper.sheet, in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(editing ? Paper.ink : Paper.soft) }
+            if input.isEmpty {
+                PasteButton(payloadType: String.self) { values in
+                    input = values.first ?? ""
+                    editing = false
+                }.frame(minHeight: 44)
+            } else {
+                Button {
+                    input = ""
+                    editing = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill").iconTarget(20)
+                }.accessibilityLabel("コードを消す")
+            }
+        }
+        if let message { Text(message).font(.seed(.callout)).foregroundStyle(Paper.danger) }
+        if busy {
+            ProgressView("写真を確認中").frame(maxWidth: .infinity, minHeight: 58)
+        } else {
+            Button("写真を確認する", action: receive)
+                .buttonStyle(PaperButton())
+                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
-    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+    private func receive() {
         guard !busy else { return }
+        editing = false
         busy = true
-        failure = nil
-        Task { @MainActor in
+        message = nil
+        Task {
             defer { busy = false }
-            do { try await action() } catch { failure = FamilyIssue.explain(error) }
+            do {
+                let photo = try await FamilyStore.receive(input)
+                guard UIImage(data: photo) != nil else { throw FamilyIssue.image }
+                received = photo
+                input = ""
+            } catch {
+                message = (error as? FamilyIssue ?? .network).localizedDescription
+            }
+        }
+    }
+
+    private func save(_ data: Data) {
+        guard !busy, saved == nil else { return }
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                saved = try await importPhoto(data)
+                received = nil
+            } catch {
+                message = "保存できません。この端末の空き容量を確認してください。"
+            }
         }
     }
 }

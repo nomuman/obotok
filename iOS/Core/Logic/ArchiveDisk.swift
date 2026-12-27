@@ -15,6 +15,24 @@ enum ArchiveError: LocalizedError {
     }
 }
 
+enum RecordEdit: Sendable {
+    case alias(String), category(CaptureCategory?), pinned(Bool), completed(Bool)
+
+    func apply(to record: inout CaptureRecord) {
+        switch self {
+        case .alias(let name):
+            record.alias = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        case .category(let value):
+            record.categoryOverride = value
+        case .pinned(let value):
+            record.isPinned = value
+        case .completed(let value):
+            record.isCompleted = value
+            if value { record.reminder = nil; record.optedOut = true }
+        }
+    }
+}
+
 struct ArchiveOptions: Codable, Sendable {
     var autoSince: Date?
     var rules = [String: LeadTime]()
@@ -183,9 +201,14 @@ actor ArchiveDisk {
         notices[record.id] = record.restoredCopy == true ? nil : record.noticeKey
     }
 
-    private func save(_ record: CaptureRecord) throws {
+    private func save(_ record: CaptureRecord, pagesChanged: Bool = true) throws {
         try write(encoder.encode(record), to: folder(record.id).appendingPathComponent("record.json"))
-        updateIndex(record)
+        if pagesChanged {
+            updateIndex(record)
+        } else {
+            records[record.id] = record
+            index[record.id]?.updateLabels(from: record)
+        }
         version += 1
     }
 
@@ -288,21 +311,16 @@ actor ArchiveDisk {
     }
 
     enum Change: Sendable {
-        case alias(String), category(CaptureCategory?), pin, complete, retry, reminder(Date?, remember: Bool), forget, delete
+        case edit(RecordEdit), retry, reminder(Date?, remember: Bool), forget, delete
     }
 
     func change(_ id: UUID, _ edit: Change, now: Date = Date()) throws -> ArchiveSnapshot {
         guard var record = records[id] else { throw ArchiveError.missing }
         switch edit {
-        case .alias(let name):
-            record.alias = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
-        case .category(let value):
-            record.categoryOverride = value
-        case .pin:
-            record.isPinned.toggle()
-        case .complete:
-            record.isCompleted.toggle()
-            if record.isCompleted { record.reminder = nil; record.optedOut = true }
+        case .edit(let change):
+            change.apply(to: &record)
+            try save(record, pagesChanged: false)
+            return snapshot()
         case .retry:
             for i in record.pages.indices where record.pages[i].failed || record.pages[i].text.isEmpty {
                 record.pages[i].pending = true

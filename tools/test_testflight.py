@@ -30,7 +30,9 @@ class TestArchive(unittest.TestCase):
             path.mkdir(parents=True)
             ident = self.bundle + suffix
             info = dict(CFBundleIdentifier=ident, CFBundleShortVersionString='0.1.0', CFBundleVersion='1',
-                        ObotokGroup='group.' + self.bundle, ObotokSigningTeam=self.team, CKSharingSupported=True)
+                        ObotokGroup='group.' + self.bundle, ObotokShareHost='obotok.example.workers.dev')
+            if path == self.app:
+                info.update(CKSharingSupported=True, ObotokSigningTeam=self.team)
             (path/'Info.plist').write_bytes(plistlib.dumps(info))
             profile = {'com.apple.developer.team-identifier': self.team,
                        'application-identifier': self.team + '.' + ident}
@@ -67,8 +69,19 @@ class TestArchive(unittest.TestCase):
         self.profiles[self.lock]['com.apple.security.application-groups'] = ['unwanted']
         with self.assertRaises(SystemExit): self.verify()
 
-    def test_missing_family_container(self):
-        self.profiles[self.app].pop('com.apple.developer.icloud-container-identifiers')
+    def test_unexpected_family_container(self):
+        self.profiles[self.app]['com.apple.developer.icloud-container-identifiers'] = ['iCloud.wrong']
+        with self.assertRaises(SystemExit): self.verify()
+
+    def test_missing_backend(self):
+        path = self.app / 'Info.plist'
+        info = plistlib.loads(path.read_bytes())
+        info.pop('ObotokShareHost')
+        path.write_bytes(plistlib.dumps(info))
+        with self.assertRaises(SystemExit): self.verify()
+
+    def test_store_configuration_not_embedded(self):
+        (self.app / 'Plus.storekit').touch()
         with self.assertRaises(SystemExit): self.verify()
 
     def test_mismatched_group(self):

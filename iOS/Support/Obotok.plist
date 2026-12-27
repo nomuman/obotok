@@ -25,6 +25,8 @@
 		<string>LINESeedJP-Regular.ttf</string>
 		<string>LINESeedJP-Bold.ttf</string>
 	</array>
+	<key>ObotokShareHost</key>
+	<string>$(OBOTOK_SHARE_HOST)</string>
 	<key>ObotokGroup</key>
 	<string>group.$(OBOTOK_ID)</string>
 	<key>NSCameraUsageDescription</key>
@@ -94,10 +96,12 @@
 			<key>UIApplicationShortcutItemType</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).family</string>
 			<key>UIApplicationShortcutItemTitle</key>
-			<string>家族</string>
+			<string>共有</string>
 			<key>UIApplicationShortcutItemIconSymbolName</key>
 			<string>person.2</string>
 		</dict>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

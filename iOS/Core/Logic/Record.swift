@@ -218,17 +218,26 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
 }
 
 struct RecordIndex: Sendable {
-    let category: CaptureCategory
+    private(set) var category: CaptureCategory
+    let automaticCategory: CaptureCategory
     private let text: String
+    private var labels = ""
 
     init(_ record: CaptureRecord) {
-        category = record.category
-        let fields = [record.alias, category.label, category.isDocument ? "書類" : "", record.taskLabel ?? ""]
-        text = (record.pages.map(\.searchIndex) + fields.map(ArchiveText.compact) + [ArchiveText.stamp(record.createdAt)])
-            .joined(separator: " ")
+        automaticCategory = record.automaticCategory
+        category = automaticCategory
+        let fields = [ArchiveText.compact(record.taskLabel ?? ""), ArchiveText.stamp(record.createdAt)]
+        text = (record.pages.map(\.searchIndex) + fields).joined(separator: " ")
+        updateLabels(from: record)
     }
 
-    func contains(_ word: String) -> Bool { text.contains(word) }
+    mutating func updateLabels(from record: CaptureRecord) {
+        category = record.categoryOverride ?? automaticCategory
+        labels = [record.alias, category.label, category.isDocument ? "書類" : ""]
+            .map(ArchiveText.compact).joined(separator: " ")
+    }
+
+    func contains(_ word: String) -> Bool { labels.contains(word) || text.contains(word) }
 
     func matches(_ words: [String], filter: ArchiveFilter?) -> Bool {
         if let filter, !filter.includes(category) { return false }

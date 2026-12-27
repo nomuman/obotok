@@ -2,7 +2,9 @@ import SwiftUI
 
 struct DeadlinesView: View {
     @EnvironmentObject private var store: ArchiveStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let capture: () -> Void
+    let showArchive: () -> Void
 
     var body: some View {
         let list = DeadlineList(store.records, now: .now, calendar: ArchiveText.calendar)
@@ -11,7 +13,7 @@ struct DeadlinesView: View {
                 Text("期限")
             } actions: {
                 NavigationLink(value: ArchiveRoute.search) {
-                    Image(systemName: "magnifyingglass").iconTarget()
+                    PaperIcon(.pocketSearch, size: 29).iconTarget()
                 }.accessibilityLabel("探す")
             }
             ScrollView {
@@ -40,6 +42,7 @@ struct DeadlinesView: View {
                 }
                 .padding(.horizontal, 24).padding(.bottom, 26)
             }
+            .defaultScrollAnchor(list.isEmpty && !typeSize.isAccessibilitySize ? .center : .top, for: .alignment)
         }
         .foregroundStyle(Paper.ink).tint(Paper.ink)
         .background(Paper.page.ignoresSafeArea())
@@ -78,7 +81,7 @@ struct DeadlinesView: View {
             NavigationLink(value: ArchiveRoute.record(record.id, page: ref?.page.id)) {
                 HStack(spacing: 13) {
                     if let page = ref?.page ?? record.pages.first {
-                        PageThumbnail(page: page).frame(width: 53, height: 52)
+                        PageThumbnail(page: page).frame(width: 52, height: 52)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(record.title).font(.seed(.callout, weight: .bold)).tracking(-0.35)
@@ -94,6 +97,7 @@ struct DeadlinesView: View {
                         }
                         .font(.seed(.footnote)).foregroundStyle(Paper.soft)
                     }
+                    if record.isPinned { PaperIcon(.pocketPin, size: 19, label: "ピン留め") }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
                 }
@@ -101,16 +105,22 @@ struct DeadlinesView: View {
                 .overlay(alignment: .bottom) { Paper.rule.frame(height: 1) }
                 .contentShape(Rectangle()).accessibilityElement(children: .combine)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
+            .contextMenu { RecordActions(record: record) }
         }
     }
 
-    private var empty: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "calendar").font(.system(size: 40))
-            Text("期限や通知はありません").font(.seed(.headline, weight: .semibold))
-            Button("すべての写真を見る") { dismiss() }.frame(minHeight: 44)
-        }.frame(maxWidth: .infinity).padding(.top, 70)
+    @ViewBuilder private var empty: some View {
+        if store.records.isEmpty {
+            ArchivePrompt(image: .deskCalendar, title: "期限や通知はありません",
+                          message: "おたよりから読み取った提出期限や\n持参日の候補が並びます。",
+                          button: "おたよりを撮る", icon: PaperIcon(.pocketCamera, size: 26), action: capture)
+        } else {
+            let finished = store.records.allSatisfy(\.isCompleted)
+            ArchivePrompt(image: .deskCalendar, title: "期限や通知はありません",
+                          message: finished ? "完了した写真の期限は表示されません。" : "撮った写真を開いて、通知する日時を選べます。",
+                          button: "すべての写真を見る", icon: PaperIcon(.pocketTray, size: 26), action: showArchive)
+        }
     }
 }
 
@@ -122,7 +132,7 @@ private struct DeadlineSpread: View {
 
     private struct Event {
         let date: Date
-        let symbol: String
+        let icon: ImageResource
         let label: String
         let title: String
         var marked = false
@@ -131,17 +141,12 @@ private struct DeadlineSpread: View {
     private var events: [Event] {
         var rows = [Event]()
         if let alarm = record.reminder ?? record.notificationProposal {
-            let confirmed = store.scheduled.contains(record.id)
-            let label: String
-            if record.reminder == nil { label = "通知案・未予約" }
-            else if alarm <= .now { label = "通知時刻を経過" }
-            else if confirmed { label = "通知を予約済み" }
-            else { label = "予約未確認" }
-            rows.append(Event(date: alarm, symbol: "bell", label: "\(PrintDate.time(alarm))　\(label)",
+            let label = store.reminderStatus(for: record).summary
+            rows.append(Event(date: alarm, icon: .pocketBell, label: "\(PrintDate.time(alarm))　\(label)",
                               title: record.preparationTitle ?? "写真を確認する", marked: alarm > .now))
         }
         if let date = record.widgetDeadline, let due = record.deadlineCandidate {
-            rows.append(Event(date: date, symbol: "calendar", label: due.label + "候補",
+            rows.append(Event(date: date, icon: .pocketCalendar, label: due.label + "候補",
                               title: record.bringTitle ?? due.source))
         }
         return rows.sorted { $0.date < $1.date }
@@ -153,11 +158,12 @@ private struct DeadlineSpread: View {
         NavigationLink(value: ArchiveRoute.record(record.id, page: ref?.page.id)) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 15) {
+                    if record.isPinned { PaperIcon(.pocketPin, size: 19, label: "ピン留め") }
                     Text(record.title).font(.seed(18, relativeTo: .headline, weight: .bold))
                     Spacer(minLength: 0)
                     if let page = ref?.page ?? record.pages.first {
                         PageThumbnail(page: page).frame(width: 54, height: 54)
-                            .photoCorners(angle: 6, border: 1).padding(.trailing, 5)
+                            .photoCorners(border: 1).padding(.trailing, 5)
                     }
                 }.padding(.bottom, 4)
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, event in
@@ -171,7 +177,8 @@ private struct DeadlineSpread: View {
             .multilineTextAlignment(.leading).padding(.top, 20)
             .contentShape(Rectangle()).accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .contextMenu { RecordActions(record: record) }
     }
 
     private func row(_ event: Event, previous: Bool, next: Bool) -> some View {
@@ -188,8 +195,8 @@ private struct DeadlineSpread: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 76, alignment: .leading)
             }
-            Image(systemName: event.symbol).font(.system(size: 21, weight: .medium))
-                .frame(width: 25, height: 40).background(Paper.page)
+            PaperIcon(event.icon, size: 30)
+                .frame(height: 40).background(Paper.page)
                 .frame(maxHeight: stacked ? nil : .infinity)
                 .background {
                     if !stacked {

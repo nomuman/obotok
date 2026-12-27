@@ -38,7 +38,9 @@ def visible_content(bmp, view):
     if view == "record":
         return dark_with_controls(band(7, 13)) and light_with_text(band(56, 88))
     if view == "search":
-        return dark_with_controls(band(7, 15)) and light_with_text(band(64, 90))
+        return dark_with_controls(band(7, 15)) and light_with_text(band(19, 36))
+    if view == "empty":
+        return dark_with_controls(band(7, 24)) and dark_with_controls(band(36, 51)) and light_with_text(band(63, 81))
     if view == "capture":
         return dark_with_controls(band(82, 94)) and dark_with_controls(band(36, 64))
     return light_with_text(band(13, 47))
@@ -80,7 +82,7 @@ def collect(phone, bundle, record, output):
                 if view == "home":
                     if matches_archive(pixels, archive):
                         break
-                elif key not in images and visible_content(data, "capture" if view == "empty" else view):
+                elif key not in images and visible_content(data, view):
                     if view == "archive":
                         archive = pixels
                     images[key] = view
@@ -90,7 +92,7 @@ def collect(phone, bundle, record, output):
                 if view == "home":
                     raise RuntimeError("Normal launch with a saved document did not match the archive")
                 raise RuntimeError(f"{view} did not render the expected content")
-    print("Six routes and normal archive launch verified" if record else "Empty launch opened the camera")
+    print("Six routes and normal archive launch verified" if record else "Empty launch showed onboarding before camera access")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,8 @@
 import CloudKit
-import Combine
 import SwiftUI
 import UIKit
 
-typealias FamilyImport = @MainActor (Data) async throws -> Void
+typealias FamilyImport = @MainActor (Data) async throws -> UUID
 
 // Capture the page and its file URL together at tap time. A camera callback or
 // a change of the current page must not silently change the outgoing image.
@@ -31,172 +30,168 @@ private struct PreparedPhoto {
     let thumbnail: UIImage
 }
 
-extension View {
-    func sharePreview(_ selection: Binding<FamilySelection?>, store: FamilyStore,
-                      onDismiss: @escaping () -> Void = {}) -> some View {
-        fullScreenCover(item: selection, onDismiss: onDismiss) { selected in
-            FamilyView(store: store, selection: selected)
-                .font(.seed(.body)).tint(Paper.ink).privacyCover()
-        }
-    }
-}
-
 struct FamilyView: View {
-    @ObservedObject var store: FamilyStore
-    private let importPhoto: FamilyImport?
-    private let selection: FamilySelection?
-    private var outgoing: UUID? { selection?.id }
-
+    let selection: FamilySelection
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var phase
-    @State private var groups = [FamilyGroup]()
-    @State private var managing: FamilyGroup?
-    @State private var selected: FamilyGroup?
-    @State private var retired: FamilyGroup?
-    @State private var busy = false
-    @State private var loading = false
-    @State private var failure: (message: String, retry: Bool)?
-    @State private var operationFailure: String?
-    @State private var postedTo: CKRecordZone.ID?
-    @State private var export: UIImage?
     @State private var prepared: PreparedPhoto?
     @State private var previewFailed = false
     @State private var retryID = UUID()
-    @State private var revision = UUID()
+    @State private var operationFailure: String?
+    @ObservedObject private var albums = AlbumStore.shared
+    @State private var inviting: FamilyGroup?
+    @State private var posted = Set<CKRecordZone.ID>()
+    @State private var activity: String?
+    @State private var code: String?
+    @State private var export = false
+    @State private var confirm = false
+    @State private var offeredExport = false
 
-    init(store: FamilyStore, importPhoto: FamilyImport? = nil) {
-        self.store = store
-        self.importPhoto = importPhoto
-        selection = nil
-    }
-
-    fileprivate init(store: FamilyStore, selection: FamilySelection) {
-        self.store = store
-        importPhoto = nil
-        self.selection = selection
-    }
+    private var working: Bool { activity != nil }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let selection {
-                    outgoingPreview(selection)
-                } else {
-                    List {
-                        if let invitation = store.invitation { inviteSection(invitation) }
-                        households
-                        if let operationFailure { Text(operationFailure).foregroundStyle(.red) }
-                    }
-                    .listSectionSpacing(16)
-                    .navigationTitle("家族")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("閉じる") { dismiss() }.disabled(busy)
+            outgoingPreview
+                .task { if albums.enabled { await albums.refresh() } }
+                .task(id: retryID) { await preparePreview() }
+                .sheet(item: $inviting, onDismiss: { Task { await albums.refresh() } }) { group in
+                    if let share = group.share, let container = try? albums.container() {
+                        FamilyParticipants(share: share, container: container) { error in
+                            if let error { operationFailure = AlbumIssue.explain(error) }
+                            inviting = nil
                         }
                     }
                 }
-            }
-            .font(.seed(.body))
-            .disabled(busy)
-            .overlay { if busy { ProgressView() } }
-            .refreshable { await reload() }
-        }
-        .id(store.version)
-        .interactiveDismissDisabled(busy)
-        .task(id: store.version) { await reload() }
-        .task(id: retryID) { await preparePreview() }
-        .onChange(of: operationFailure) { _, message in
-            if let message { UIAccessibility.post(notification: .announcement, argument: message) }
-        }
-        .onChange(of: phase) { _, active in
-            if active == .active && managing == nil && !busy && !loading {
-                Task { await reload() }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged).receive(on: RunLoop.main)) { _ in
-            groups = []
-            managing = nil
-            selected = nil
-            retired = nil
-            postedTo = nil
-            export = nil
-            store.resetAccount()
-        }
-        .sheet(item: $managing, onDismiss: { Task { await reload() } }) { group in
-            if let share = group.share, let container = try? store.container() {
-                FamilyParticipants(share: share, container: container) { error in
-                    if let error { operationFailure = FamilyIssue.explain(error) }
-                    managing = nil
+                .sheet(isPresented: $export) {
+                    if let prepared { FamilyExport(photo: prepared.photo).privacyCover() }
                 }
-            }
         }
-        .sheet(isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } })) {
-            if let export { FamilyExport(photo: export) }
-        }
-        .alert("この家族に1枚送りますか？", isPresented: hasSelection, presenting: selected) { group in
-            Button("送る") { send(to: group) }
-            Button("キャンセル", role: .cancel) {}
-        } message: { group in
-            Text("\(group.name)（\(group.status)）のアルバムに写真のコピーを追加します。参加者が閲覧・保存できます。招待中の人は参加後に見られます。")
-        }
-        .alert("共有を終えた写真を削除しますか？", isPresented: hasRetired, presenting: retired) { group in
-            Button("削除", role: .destructive) {
-                perform {
-                    try await store.eraseRetiredGroup(group)
-                    await reload()
-                }
-            }
-            Button("キャンセル", role: .cancel) {}
-        } message: { group in
-            Text("\(group.name)の写真をiCloudからすべて削除します。手元に保存した写真は残ります。")
-        }
+        .interactiveDismissDisabled(working)
     }
 
-    @ViewBuilder private var households: some View {
-        if let failure {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(failure.message, systemImage: "person.2")
-                    .font(.seed(.subheadline))
-                if failure.retry {
-                    Button("もう一度試す", systemImage: "arrow.clockwise") { Task { await reload() } }
-                        .frame(minHeight: 44)
-                }
-            }
-        } else if loading && groups.isEmpty {
-            ProgressView("家族を確認中")
+    @ViewBuilder private var sender: some View {
+        if let code {
+            PaperLabel(title: "コードを作成しました", icon: .pocketCheck)
+                .font(.seed(.headline))
+            Text("相手は「共有」から「コードで写真を受け取る」を開きます。作成から24時間は、コードを知る人なら誰でも受け取れます。")
+                .font(.seed(.callout)).lineSpacing(3)
+            ShareLink(item: code) {
+                PaperLabel(title: "受け取りコードを送る", icon: .pocketSend)
+            }.buttonStyle(PaperButton())
         } else {
-            householdList
+            Text("写真は暗号化して24時間預けます。コードを知る人は誰でも受け取れるため、信頼できる相手にだけ送ってください。")
+                .font(.seed(.callout)).lineSpacing(3)
+            Button { confirm = true } label: {
+                PaperLabel(title: "24時間の共有コードを作る", icon: .pocketLock, size: 28)
+            }.buttonStyle(PaperButton())
+                .disabled(prepared == nil)
+                .confirmationDialog("この1枚を共有しますか？", isPresented: $confirm, titleVisibility: .visible) {
+                    Button("同意してコードを作る") { send() }
+                    Button("キャンセル", role: .cancel) {}
+                } message: {
+                    Text("暗号化した写真をCloudflareに送信します。24時間後に自動で失効します。途中での取り消しはできません。相手が保存したコピーは残ります。")
+                }
+            Link("共有とプライバシー", destination: ObotokPages.privacy)
+                .font(.seed(.footnote)).underline().frame(minHeight: 44)
         }
     }
 
-    private func outgoingPreview(_ selection: FamilySelection) -> some View {
+    @ViewBuilder private var sharingOptions: some View {
+        if let activity {
+            ProgressView(activity)
+                .frame(maxWidth: .infinity, minHeight: 58)
+                .accessibilityAddTraits(.updatesFrequently)
+        } else {
+            if let operationFailure { Text(operationFailure).foregroundStyle(Paper.danger) }
+            ForEach(albums.destinations) { album in
+                let done = posted.contains(album.id)
+                Button { add(to: album) } label: {
+                    VStack(alignment: .leading) {
+                        PaperLabel(title: done ? "\(album.name)に追加済み" : "\(album.name)に追加", icon: done ? .pocketCheck : .pocketInvite)
+                        Text("\(album.status) ・\(album.id.zoneName.suffix(4))").font(.seed(.footnote))
+                    }
+                }
+                .buttonStyle(PaperButton())
+                .disabled(albums.sending || done || prepared == nil)
+            }
+            Button {
+                add(to: nil)
+            } label: {
+                PaperLabel(title: "新しいiCloudアルバムに追加して招待", icon: .pocketInvite, size: 32)
+            }
+            .disabled(albums.sending || prepared == nil)
+            .frame(minHeight: 44)
+            Divider()
+            sender
+        }
+    }
+
+    private func add(to existing: FamilyGroup?) {
+        guard prepared?.id == selection.id, !working, !albums.sending else { return }
+        if let existing, posted.contains(existing.id) { return }
+        activity = "アルバムに追加中"
+        operationFailure = nil
+        Task {
+            defer { activity = nil }
+            do {
+                let album: FamilyGroup
+                if let existing {
+                    album = existing
+                } else {
+                    await albums.refresh()
+                    if let failure = albums.failure {
+                        operationFailure = failure
+                        return
+                    }
+                    album = try await albums.createGroup()
+                }
+                try await albums.add(selection, to: album)
+                posted.insert(album.id)
+                if existing == nil { inviting = album }
+            } catch {
+                operationFailure = AlbumIssue.explain(error)
+                await albums.refresh()
+            }
+        }
+    }
+
+    private func send() {
+        guard let prepared, prepared.id == selection.id, !working, code == nil else { return }
+        activity = "コードを作成中"
+        operationFailure = nil
+        Task {
+            defer { activity = nil }
+            do {
+                code = try await FamilyStore.send(prepared.image.data).value
+            } catch {
+                operationFailure = (error as? FamilyIssue ?? .network).localizedDescription
+            }
+        }
+    }
+
+    private var outgoingPreview: some View {
         VStack(spacing: 0) {
             PageHeader(close: true) { Text("共有する写真") } actions: { Color.clear }
+                .disabled(working)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text(selection.count == 1 ? "この1枚" : "\(selection.number)枚目")
-                        Text("だけ").marked(Paper.highlight, height: 22, offset: -6)
-                    }
-                    .font(.seed(46, relativeTo: .largeTitle, weight: .bold)).tracking(-1.5)
-                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    Text(selection.count == 1 ? "この1枚だけ" : "\(selection.number)枚目だけ")
+                        .font(.seed(.largeTitle, weight: .bold)).tracking(-0.7)
+                        .marked(Paper.highlight, height: 14, offset: -4)
+                        .accessibilityAddTraits(.isHeader)
                     Text("\(selection.title)　全\(selection.count)枚")
                         .font(.seed(.subheadline)).foregroundStyle(Paper.soft)
-                        .padding(.top, 6).padding(.bottom, 21)
+                        .padding(.bottom, 16)
                     Group {
                         if let prepared, prepared.id == selection.id {
-                            NavigationLink {
-                                FamilyInspection(photo: prepared.photo)
-                                    .toolbar(.visible, for: .navigationBar)
-                            } label: {
+                            PhotoPreviewButton(photo: prepared.photo, title: "送る写真") {
                                 Image(uiImage: prepared.thumbnail).resizable().scaledToFit()
-                                    .frame(maxHeight: 335)
+                                    .frame(maxHeight: typeSize.isAccessibilitySize ? 210 : 270)
                                     .expandBadge().photoCorners(border: 6)
                                     .privacySensitive()
                             }
-                            .accessibilityLabel("送る写真を拡大")
-                            .buttonStyle(.plain)
+                            .accessibilityValue("\(selection.count)枚中\(selection.number)枚目")
+                            .disabled(working)
                         } else if previewFailed {
                             VStack(spacing: 12) {
                                 Text(FamilyIssue.image.localizedDescription)
@@ -211,32 +206,41 @@ struct FamilyView: View {
                         Ribbon().fill(Paper.gold).frame(width: 13, height: 19).padding(.top, 3)
                         Text("写真に写った名前や住所も相手に見えます。")
                             .font(.seed(.callout)).lineSpacing(5)
-                    }.padding(.top, 34).padding(.bottom, 20)
+                    }.padding(.top, 22).padding(.bottom, 16)
                     Paper.rule.frame(height: 1)
-                    VStack(alignment: .leading, spacing: 12) {
-                        households
-                        if let operationFailure { Text(operationFailure).foregroundStyle(Paper.danger) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        sharingOptions
                     }
-                    .foregroundStyle(Paper.soft).padding(.vertical, 21)
-                    if let prepared, prepared.id == selection.id {
-                        Button("ほかのアプリで送る", systemImage: "square.and.arrow.up") {
-                            export = prepared.photo
-                        }.buttonStyle(PaperButton())
+                    .foregroundStyle(Paper.soft).padding(.top, 16)
+                    if !working {
+                        if let prepared, prepared.id == selection.id {
+                            Button {
+                                offeredExport = true
+                                export = true
+                            } label: {
+                                PaperLabel(title: "ほかのアプリで送る", icon: .pocketSend, size: 28)
+                            }.buttonStyle(PaperButton(outlined: true))
+                            .padding(.top, 12)
+                        }
+                        let canBackOut = code == nil && posted.isEmpty && operationFailure == nil && !offeredExport
+                        Button(canBackOut ? "送らずに戻る" : "閉じる") { dismiss() }
+                            .font(.seed(.callout, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 48).padding(.top, 9)
                     }
-                    Button(postedTo == nil ? "送らずに戻る" : "閉じる") { dismiss() }
-                        .font(.seed(.callout, weight: .semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48).padding(.top, 9)
                 }
-                .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
+                .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 16)
             }
         }
         .foregroundStyle(Paper.ink).tint(Paper.ink)
         .background(Paper.page.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .swipeBack(enabled: !working && !confirm && !export && inviting == nil && code == nil && posted.isEmpty) {
+            dismiss()
+        }
     }
 
     private func preparePreview() async {
-        guard let selection, prepared?.id != selection.id else { return }
+        guard prepared?.id != selection.id else { return }
         let outgoing = selection.id
         let file = selection.file
         previewFailed = false
@@ -251,140 +255,5 @@ struct FamilyView: View {
         } catch {
             if !Task.isCancelled { previewFailed = true }
         }
-    }
-
-    private func inviteSection(_ invitation: CKShare.Metadata) -> some View {
-        let owner = invitation.ownerIdentity.nameComponents?.givenName
-        return Section {
-            Button("参加する") {
-                perform {
-                    try await store.join(invitation)
-                    await reload()
-                }
-            }
-            Button("見送る") { store.decline() }
-        } header: {
-            Text(owner.map { "\($0)さんからの招待" } ?? "家族への招待")
-        } footer: {
-            Text("参加するとiCloudの名前が相手に伝わることがあります。手元の写真は送られません。")
-        }
-    }
-
-    @ViewBuilder private var householdList: some View {
-        Section {
-            ForEach(groups) { group in
-                if outgoing == nil {
-                    NavigationLink {
-                        FamilyAlbum(store: store, group: group, importPhoto: importPhoto)
-                    } label: { householdLabel(group) }
-                } else if group.share != nil {
-                    Button { selected = group } label: { householdLabel(group) }
-                        .disabled(!group.canSend || prepared?.id != outgoing || postedTo == group.id)
-                    if postedTo == group.id {
-                        Label("アルバムに追加しました", systemImage: "checkmark")
-                            .font(.seed(.subheadline))
-                    }
-                }
-                if group.share != nil {
-                    Button(group.owned ? "招待・メンバー管理" : "共有の設定") {
-                        operationFailure = nil
-                        managing = group
-                    }
-                } else if outgoing == nil {
-                    Button("共有終了分を削除", role: .destructive) { retired = group }
-                }
-            }
-            if !groups.contains(where: { $0.owned && $0.share != nil }) {
-                Button("家族を招待する", systemImage: "person.badge.plus") {
-                    perform {
-                        let created = try await store.createGroup()
-                        groups.append(created)
-                        managing = created
-                    }
-                }
-            }
-        } footer: {
-            Text("自分で選んだ写真だけをiCloudで共有します。あとから招待した人も、これまでの共有分を見られます。")
-        }
-    }
-
-    private func householdLabel(_ group: FamilyGroup) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(group.name)
-            Text(group.status).font(.seed(.footnote)).foregroundStyle(Color.supportingText)
-        }
-    }
-
-    private var hasSelection: Binding<Bool> {
-        Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })
-    }
-
-    private var hasRetired: Binding<Bool> {
-        Binding(get: { retired != nil }, set: { if !$0 { retired = nil } })
-    }
-
-    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
-        guard !busy else { return }
-        busy = true
-        operationFailure = nil
-        Task { @MainActor in
-            defer { busy = false }
-            do { try await action() } catch { operationFailure = FamilyIssue.explain(error) }
-        }
-    }
-
-    private func send(to group: FamilyGroup) {
-        guard let prepared, prepared.id == outgoing else { return }
-        perform {
-            try await store.send(prepared.image, id: prepared.id, to: group)
-            postedTo = group.id
-            UIAccessibility.post(notification: .announcement, argument: "\(group.name)のアルバムに追加しました。")
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
-    }
-
-    private func reload() async {
-        let request = UUID()
-        revision = request
-        failure = nil
-        loading = true
-        defer { if request == revision { loading = false } }
-        do {
-            let result = try await store.groups()
-            guard request == revision, !Task.isCancelled else { return }
-            groups = result
-        } catch {
-            guard request == revision, !Task.isCancelled else { return }
-            groups = []
-            failure = (FamilyIssue.explain(error), (error as? FamilyIssue) != .unavailable)
-        }
-    }
-}
-
-private struct FamilyInspection: View {
-    let photo: UIImage
-    @State private var zoom: CGFloat = 1
-    @GestureState private var magnification: CGFloat = 1
-
-    var body: some View {
-        GeometryReader { geometry in
-            let scale = min(5, max(1, zoom * magnification))
-            ScrollView([.horizontal, .vertical]) {
-                Image(uiImage: photo)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: geometry.size.width * scale, height: geometry.size.height * scale)
-                    .onTapGesture(count: 2) { zoom = zoom > 1 ? 1 : 2.5 }
-                    .privacySensitive()
-                    .accessibilityLabel("送る写真")
-            }
-            .simultaneousGesture(
-                MagnifyGesture()
-                    .updating($magnification) { value, state, _ in state = value.magnification }
-                    .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) }
-            )
-        }
-        .navigationTitle("送る写真")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

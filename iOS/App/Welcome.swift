@@ -1,0 +1,89 @@
+import SwiftUI
+
+enum ObotokPages {
+    static let privacy = URL(string: "https://github.com/nomuman/obotok/blob/main/docs/privacy.md")!
+    static let support = URL(string: "https://github.com/nomuman/obotok/blob/main/docs/support.md")!
+}
+
+struct Welcome: View {
+    let start: (Destination) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSize
+
+    private var scrollActions: Bool { typeSize.isAccessibilitySize || verticalSize == .compact }
+
+    var body: some View {
+        GeometryReader { bounds in
+            let compact = bounds.size.height < 590 && !scrollActions
+            ScrollView {
+                VStack(spacing: 0) {
+                    ObotokWordmark()
+                        .frame(maxWidth: .infinity, minHeight: compact ? 46 : 56, alignment: .leading)
+                    if !scrollActions {
+                        Image(decorative: "PhotoBuddy").resizable().scaledToFit()
+                            .frame(height: min(180, max(82, bounds.size.height - 450)))
+                            .padding(.bottom, compact ? 6 : 12)
+                            .accessibilityHidden(true)
+                    }
+                    Group {
+                        if scrollActions {
+                            Text("撮っておけば、あとで探せる。")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            VStack(spacing: -4) {
+                                Text("撮っておけば、")
+                                Text("あとで探せる。").marked(Paper.sun, height: 12, offset: -3)
+                            }
+                        }
+                    }
+                    .font(.seed(scrollActions ? .title2 : .largeTitle, weight: .bold))
+                    .foregroundStyle(Paper.chalk)
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    Text(scrollActions ? "写真の文字で検索。通知は自分で予約できます。" : "おたよりの言葉も、家電の型番も。\n通知は必要なときだけ予約できます。")
+                        .font(.seed(.callout)).lineSpacing(3)
+                        .foregroundStyle(Paper.onDesk)
+                        .multilineTextAlignment(scrollActions ? .leading : .center)
+                        .frame(maxWidth: .infinity, alignment: scrollActions ? .leading : .center)
+                        .padding(.top, 12)
+                }
+                .padding(.horizontal, 24).padding(.bottom, compact ? 16 : 28)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("アプリを削除すると、記録も消えます。")
+                        .font(.seed(.subheadline, weight: .bold))
+                    Text("保存と文字の読み取りはこのiPhone内で行います。記録は「写真」や端末のバックアップには入りません。大切な記録は暗号化して書き出してください。")
+                        .font(.seed(.footnote)).lineSpacing(3).foregroundStyle(Paper.soft)
+                    Link(destination: ObotokPages.privacy) {
+                        Text("プライバシーポリシー").underline().font(.seed(.footnote)).frame(minHeight: 44)
+                    }
+                    if scrollActions { actions }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, compact ? 16 : 22)
+                .sheetEdge()
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !scrollActions {
+                actions.padding(.horizontal, 24).padding(.top, 8).background(Paper.page)
+            }
+        }
+        .background(Paper.desk.ignoresSafeArea())
+    }
+
+    private var actions: some View {
+        VStack(spacing: 4) {
+            Button { start(.capture) } label: {
+                PaperLabel(title: "カメラを開く", icon: .pocketCamera, size: 30)
+                    .font(.seed(.headline, weight: .bold))
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(Paper.print).background(Paper.sun, in: RoundedRectangle(cornerRadius: 15))
+            }
+            Button { start(.archive) } label: {
+                PaperLabel(title: "撮らずに一覧へ", icon: .pocketTray, size: 25)
+                    .foregroundStyle(Paper.ink).frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+        }.buttonStyle(PressStyle())
+    }
+}

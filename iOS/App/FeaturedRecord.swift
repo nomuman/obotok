@@ -2,97 +2,144 @@ import SwiftUI
 
 struct FeaturedRecord: View {
     let record: CaptureRecord
+    var inFolder = false
     @EnvironmentObject private var store: ArchiveStore
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var stacked: Bool { typeSize >= .xxLarge }
+    private var ink: Color { inFolder ? Paper.folderInk : Paper.chalk }
+    private var secondary: Color { inFolder ? Paper.folderSoft : Paper.onDesk }
 
     var body: some View {
         let page = record.deadlineReference?.page ?? record.pages.first
         let action = record.preparationTitle
+        let label = action == nil ? store.category(for: record).label : record.title
+        let position = page.map(record.pagePosition) ?? ""
         NavigationLink(value: ArchiveRoute.record(record.id, page: page?.id)) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 9) {
-                    Ribbon().fill(Paper.sun).frame(width: 12, height: 18)
-                    if record.isPinned { Image(systemName: "pin.fill").accessibilityLabel("ピン留め") }
-                    Text(action == nil ? store.category(for: record).label : record.title)
-                        .font(.seed(.subheadline, weight: .medium)).lineLimit(stacked ? nil : 2)
-                }.foregroundStyle(Paper.onDesk)
-                headline(action ?? record.title)
-                    .font(.seed(32, relativeTo: .largeTitle, weight: .bold))
-                    .tracking(-0.4).padding(.top, 14)
-                if stacked, let page {
-                    PagePhoto(page: page, placement: .feature, line: record.preparationLine)
-                        .frame(width: 156, height: 130).photoCorners(angle: 4).padding(.top, 20)
-                }
-                summary.padding(.top, 17)
-            }
-            .foregroundStyle(Paper.chalk)
-            .multilineTextAlignment(.leading)
-            .padding(.leading, 24).padding(.trailing, stacked ? 24 : 8)
-            .padding(.top, 21).padding(.bottom, 28)
-            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in
-                stacked ? width : width * 0.635
-            }
-            .frame(maxWidth: .infinity, minHeight: 232, alignment: .leading)
-            .background(alignment: .trailing) {
-                if !stacked, let page {
-                    PagePhoto(page: page, placement: .feature, line: record.preparationLine)
-                        .frame(width: 190, height: 186)
-                        .padding(2).background(Paper.cream)
-                        .shadow(color: .black.opacity(0.24), radius: 14, y: 10)
-                        .rotationEffect(.degrees(10)).offset(x: 67, y: 15)
-                        .overlay(alignment: .bottomTrailing) {
-                            if record.preparationLine?.contains("牛乳パック") == true {
-                                MilkCarton().frame(width: 91, height: 91).offset(x: -18, y: 19)
+            VStack(alignment: .leading, spacing: inFolder ? 14 : 18) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Ribbon().fill(inFolder ? Paper.gold : Paper.sun).frame(width: 12, height: 18)
+                            if record.isPinned { PaperIcon(.pocketPin, size: 19, label: "ピン留め") }
+                            ViewThatFits(in: .horizontal) {
+                                if !stacked && !position.isEmpty {
+                                    Text(label + "　" + position).fixedSize()
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(label).lineLimit(2)
+                                    if !position.isEmpty { Text(position) }
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
                             }
+                            if inFolder { Spacer(minLength: 0) }
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
                         }
+                        .font(.seed(stacked ? .footnote : .subheadline)).foregroundStyle(secondary)
+                        headline(action ?? record.title)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !inFolder, !stacked, let page {
+                        PagePhoto(page: page, placement: .feature, line: record.preparationLine)
+                            .aspectRatio(1, contentMode: .fit)
+                            .containerRelativeFrame(.horizontal) { width, _ in width * 0.30 }
+                            .photoCorners(border: 3)
+                            .overlay(alignment: .bottomTrailing) { carton }
+                    }
+                }
+                summary
+                if inFolder || stacked, let page {
+                    PagePhoto(page: page, placement: .full, line: record.preparationLine)
+                        .frame(maxHeight: inFolder ? 274 : 180)
+                        .photoCorners()
+                        .overlay(alignment: .bottomTrailing) { carton }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
                 }
             }
-            .clipped().contentShape(Rectangle())
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, inFolder ? 3 : 24)
+            .padding(.top, inFolder ? 6 : 16).padding(.bottom, 24)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
-                Task { await store.togglePin(record.id) }
-            }
+        .buttonStyle(PressStyle())
+        .contextMenu { RecordActions(record: record) }
+    }
+
+    @ViewBuilder private var carton: some View {
+        if record.preparationLine?.contains("牛乳パック") == true {
+            MilkCarton().frame(width: 60, height: 60).offset(x: 10, y: 16)
         }
     }
 
     @ViewBuilder private func headline(_ value: String) -> some View {
-        if !stacked, let split = value.firstIndex(of: "を"), value.count <= 15,
+        if !inFolder, !stacked, let split = value.firstIndex(of: "を"), value.count <= 15,
            value[...split].count <= 8, value.index(after: split) < value.endIndex {
             VStack(alignment: .leading, spacing: -6) {
                 Text(String(value[...split])).lineLimit(1).minimumScaleFactor(0.66)
                 Text(String(value[value.index(after: split)...])).lineLimit(1).minimumScaleFactor(0.66).marked()
             }
+            .font(.seed(32, relativeTo: .largeTitle, weight: .bold)).tracking(-0.4)
         } else {
             Text(value)
-                .lineLimit(stacked ? nil : 3)
+                .font(.seed(inFolder ? 24 : 32, relativeTo: inFolder ? .title2 : .largeTitle, weight: .bold))
+                .tracking(-0.4).lineLimit(stacked ? nil : 3)
                 .minimumScaleFactor(stacked ? 1 : 0.78)
                 .marked()
         }
     }
 
     private var summary: some View {
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 5))
-        return layout {
-            if let date = record.widgetDeadline, let label = record.deadlineCandidate?.label {
-                Text(PrintDate.dated(date)).font(.seed(17, relativeTo: .headline, weight: .bold)).foregroundStyle(Paper.chalk)
-                Text("\(label)候補")
-            } else if let alarm = record.reminder {
-                Text("\(PrintDate.recorded(alarm)) \(PrintDate.time(alarm))").foregroundStyle(Paper.chalk)
-                Text(alarm <= .now ? "通知時刻を経過" : (store.scheduled.contains(record.id) ? "予約済み" : "予約未確認"))
-            } else {
-                Text(record.reviewMessage ?? "\(PrintDate.recorded(record.createdAt))に記録")
-                if record.pages.count > 1 { Text("全\(record.pages.count)枚") }
+        let alarm = record.reminder ?? record.notificationProposal
+        return VStack(alignment: .leading, spacing: 5) {
+            if let alarm {
+                event(.pocketBell, date: alarm, time: true, label: store.reminderStatus(for: record).summary)
             }
-            if !stacked { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)) }
+            if let date = record.widgetDeadline, let candidate = record.deadlineCandidate {
+                event(.pocketCalendar, date: date, time: false, label: candidate.label + "候補")
+            } else if let review = record.reviewMessage {
+                HStack(spacing: 6) {
+                    if record.isCompleted { PaperIcon(.pocketCheck, size: 21) }
+                    Text(review)
+                }
+            } else if alarm == nil && !inFolder {
+                Text("\(PrintDate.recorded(record.createdAt))に記録")
+            }
         }
-        .font(.seed(14, relativeTo: .subheadline, weight: .medium))
-        .foregroundStyle(Paper.onDesk)
-        .lineLimit(stacked ? nil : 2).minimumScaleFactor(stacked ? 1 : 0.82)
+        .font(.seed(.subheadline)).foregroundStyle(secondary)
+        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func event(_ icon: ImageResource, date: Date, time: Bool, label: String) -> some View {
+        let day = PrintDate.recorded(date) + "（\(PrintDate.weekday(date))）"
+        if stacked {
+            VStack(alignment: .leading, spacing: 0) {
+                Label { Text(label) } icon: { PaperIcon(icon, size: 24) }.font(.seed(.footnote))
+                Text(day).foregroundStyle(ink)
+                if time { Text(PrintDate.time(date)).font(.seed(.body, weight: .bold)).foregroundStyle(ink) }
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            let stamp = day + (time ? " " + PrintDate.time(date) : "")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                PaperIcon(icon, size: 20)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        Text(stamp).fixedSize().foregroundStyle(ink)
+                        Spacer(minLength: 8)
+                        Text(label).font(.seed(14, relativeTo: .subheadline)).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(stamp).foregroundStyle(ink)
+                        Text(label)
+                    }
+                }
+            }
+        }
     }
 }

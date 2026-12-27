@@ -1,3 +1,4 @@
+import CloudKit
 import PhotosUI
 import VisionKit
 import SwiftUI
@@ -30,7 +31,7 @@ extension Font {
 struct ObotokApp: App {
     @UIApplicationDelegateAdaptor(FamilyAppDelegate.self) private var delegate
     @StateObject private var store = ArchiveStore()
-    @StateObject private var family = FamilyStore.shared
+    @StateObject private var plus = PlusStore()
 
     init() {
         #if DEBUG && targetEnvironment(simulator)
@@ -53,7 +54,10 @@ struct ObotokApp: App {
         WindowGroup {
             HomeView()
                 .environmentObject(store)
-                .environmentObject(family)
+                .environmentObject(plus)
+                #if !OBOTOK_PURCHASE_TESTS
+                .task { await plus.observe() }
+                #endif
                 .font(.seed(.body))
                 .tint(Color("Ink"))
                 .environment(\.locale, Locale(identifier: "ja_JP"))
@@ -83,6 +87,10 @@ enum Destination: Equatable {
     case capture, archive, search, due, detail(UUID, page: UUID? = nil)
 }
 
+private enum CameraOrigin: Equatable {
+    case archive, record(UUID)
+}
+
 private enum HomeSheet: String, Identifiable {
     case family, preferences
     var id: String { rawValue }
@@ -90,10 +98,16 @@ private enum HomeSheet: String, Identifiable {
 
 struct HomeView: View {
     @EnvironmentObject private var store: ArchiveStore
-    @EnvironmentObject private var family: FamilyStore
+    @AppStorage("welcomeComplete") private var welcomeComplete = false
+    @AppStorage("deferredCamera") private var deferredCamera = false
+    @EnvironmentObject private var plus: PlusStore
     @Environment(\.scenePhase) private var scene
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var screen: Destination?
     @State private var archiveID = UUID()
+    @ObservedObject private var albums = AlbumStore.shared
+    @State private var cameraOrigin: CameraOrigin?
+    private var cameraVisible: Bool { screen == .capture || cameraOrigin != nil }
     @State private var sheet: HomeSheet?
     @State private var deferredEntry: URL?
     @State private var picker = false
@@ -116,28 +130,54 @@ struct HomeView: View {
     @State private var error: String?
     @State private var loadFailed = false
 
-    var body: some View {
+    private var mainContent: some View {
         ZStack {
-            if let screen {
-                if screen == .capture {
-                    camera
-                } else {
-                    ArchiveView(initial: screen, addPage: addPage, capture: { show(.capture) },
-                                family: { present(.family) }) {
+            if store.ready && !welcomeComplete && screen == nil {
+                Welcome { destination in
+                    deferredCamera = destination == .archive
+                    welcomeComplete = true
+                    show(destination)
+                }
+            } else if let screen, store.ready || screen == .capture {
+                if screen != .capture {
+                    ArchiveView(path: screen.archivePath(in: store), cameraPresented: cameraVisible,
+                                addPage: openCamera, sharePhoto: sharePhoto, capture: { openCamera() },
+                                importPhotos: choosePhotos, family: { present(.family) }) {
                         actions
                     }
                     .id(archiveID)
-                    .disabled(importing)
+                    .opacity(cameraVisible ? 0 : 1)
+                    .disabled(importing || cameraVisible)
+                    .allowsHitTesting(!cameraVisible)
+                    .accessibilityHidden(cameraVisible)
+                }
+                if cameraVisible {
+                    camera
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAddTraits(.isModal)
+                        .swipeBack(enabled: cameraOrigin != nil && !shooting && !albums.sending && cameraAvailable, action: closeCamera)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                        .zIndex(1)
                 }
             } else if loadFailed {
                 ContentUnavailableView {
                     Label("記録を開けません", systemImage: "doc")
                 } actions: {
                     Button("再読み込み") { loadFailed = false }
-                }
+                }.foregroundStyle(Paper.chalk).tint(Paper.sun)
             } else {
-                ProgressView("読み込み中")
+                ProgressView("読み込み中").tint(Paper.chalk).foregroundStyle(Paper.chalk)
             }
+        }
+        .background(Paper.desk.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.2), value: archiveID)
+        .animation(.smooth(duration: reduceMotion ? 0.16 : 0.26), value: cameraVisible)
+        .animation(.easeOut(duration: 0.18), value: screen == nil)
+    }
+
+    var body: some View {
+        ZStack {
+            mainContent
             if importing {
                 VStack(spacing: 16) {
                     ProgressView(importProgress).tint(.white)
@@ -153,9 +193,12 @@ struct HomeView: View {
                 Color.black.ignoresSafeArea().accessibilityHidden(true)
             }
         }
+        .sensoryFeedback(.error, trigger: error != nil) { _, showing in showing }
         .onChange(of: scene) { _, phase in
-            if phase == .background && !scanning && !picker && !importing { adding = nil }
             if phase == .background { loadFailed = false }
+            #if !OBOTOK_PURCHASE_TESTS
+            if phase == .active { Task { await plus.refresh() } }
+            #endif
         }
         .onOpenURL(perform: route)
         .onChange(of: shooting || familyPickerOpen || picker || scanning || importing) { _, busy in
@@ -163,18 +206,25 @@ struct HomeView: View {
             deferredEntry = nil
             route(url)
         }
-        .onChange(of: store.records) { _, _ in updateWidget() }
+        .onChange(of: store.savedRecords) { _, _ in updateWidget() }
         .onReceive(NotificationCenter.default.publisher(for: .obotokRoute)) { _ in consumeIntent() }
-        .onChange(of: family.presentFamily, initial: true) { _, value in
-            if value { family.presentFamily = false; ObotokEntry.request("family") }
+        .onChange(of: albums.presentFamily, initial: true) { _, requested in
+            if requested { albums.presentFamily = false; ObotokEntry.request("family") }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged).receive(on: RunLoop.main)) { _ in
+            albums.resetAccount()
+            if albums.enabled { Task { await albums.refresh() } }
+        }
+        .task(id: scene == .active && cameraVisible) {
+            if scene == .active && cameraVisible && albums.enabled { await albums.refresh() }
         }
         .sheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
                 case .family:
-                    FamilyView(store: family, importPhoto: { data in
-                        _ = try await store.capture(data)
-                    })
+                    NavigationStack {
+                        AlbumsView(importPhoto: { try await store.capture($0) }, open: show)
+                    }.id(albums.version)
                 case .preferences: SettingsView()
                 }
             }
@@ -183,15 +233,19 @@ struct HomeView: View {
             .tint(Color("Ink"))
             .privacyCover()
         }
-        .sharePreview($outgoing, store: family) {
+        .fullScreenCover(item: $outgoing, onDismiss: {
             familyPickerOpen = false
             toast = UUID()
+        }) { selection in
+            FamilyView(selection: selection)
+                .id(selection.id)
+                .font(.seed(.body)).tint(Paper.ink).privacyCover()
         }
         .fullScreenCover(isPresented: $scanning) {
             PaperScanner(store: store, destination: adding) { id in
                 scanning = false
                 if let id {
-                    if screen != .capture { show(.archive); return }
+                    if !cameraVisible { show(.archive); return }
                     adding = nil
                     recentPageID = store.record(id)?.pages.last?.id
                     last = id
@@ -217,9 +271,12 @@ struct HomeView: View {
         .alert("確認してください", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("閉じる") { error = nil }
         } message: { Text(error ?? "") }
+        .onChange(of: albums.sending) { _, sending in
+            if !sending { toast = UUID() }
+        }
         .task(id: toast) {
             try? await Task.sleep(for: .seconds(7))
-            if !Task.isCancelled && !familyPickerOpen { last = nil }
+            if !Task.isCancelled && !familyPickerOpen && !albums.sending { last = nil }
         }
         .task(id: scene == .active && !loadFailed) {
             guard scene == .active, !loadFailed else { return }
@@ -227,13 +284,13 @@ struct HomeView: View {
             await store.start()
             guard !Task.isCancelled else { return }
             guard store.ready else {
-                loadFailed = screen == nil
+                loadFailed = screen != .capture
                 return
             }
             #if DEBUG && targetEnvironment(simulator)
             if let value = ProcessInfo.processInfo.environment["OBOTOK_TEST_REMINDER_ID"],
                let id = UUID(uuidString: value), let record = store.record(id), record.reminder == nil {
-                await store.setAlias("通知から開くテスト", for: id)
+                store.setAlias("通知から開くテスト", for: id)
                 await store.setReminder(Date.now.addingTimeInterval(75), for: id)
             }
             #endif
@@ -241,16 +298,23 @@ struct HomeView: View {
             updateWidget()
             await drainInbox()
             guard !Task.isCancelled else { return }
-            if screen == nil { screen = store.records.isEmpty ? .capture : .archive }
+            if !store.records.isEmpty || screen != nil { welcomeComplete = true }
+            if screen == nil && welcomeComplete {
+                screen = store.records.isEmpty && !deferredCamera ? .capture : .archive
+            }
             await LockedIntake.observe(store: { data, id, date in
                 _ = try await store.capture(data, sourceID: id, capturedAt: date)
             }, onFailure: { error = $0 })
         }
     }
 
+    private var cameraAvailable: Bool {
+        scene == .active && sheet == nil && !familyPickerOpen && !picker && !scanning && !importing && error == nil
+    }
+
     private var camera: some View {
         ZStack {
-            NativeCamera(enabled: sheet == nil && !familyPickerOpen && !picker && !scanning && !importing && error == nil,
+            NativeCamera(enabled: cameraAvailable,
                          willCapture: {
                              shooting = true
                              shotID = UUID()
@@ -258,7 +322,10 @@ struct HomeView: View {
                              last = nil
                          }, didFinish: { shooting = false },
                          photoImport: (importTitle, choosePhotos),
-                         accessory: cameraAccessory.disabled(importing).tint(.white), persist: persist)
+                         accessory: cameraAccessory
+                            .animation(.easeInOut(duration: 0.18), value: adding)
+                            .animation(.easeInOut(duration: 0.18), value: last)
+                            .disabled(importing).tint(.white), persist: persist)
             VStack(spacing: 0) {
                 header
                 Spacer()
@@ -273,7 +340,7 @@ struct HomeView: View {
         if let adding, !shooting, let record = store.record(adding) {
             HStack(spacing: 12) {
                 if let page = record.pages.first {
-                    PageThumbnail(page: page).frame(width: 36, height: 44)
+                    PageThumbnail(page: page).frame(width: 44, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -281,7 +348,9 @@ struct HomeView: View {
                     Text(record.title).font(.seed(.subheadline)).lineLimit(2).truncationMode(.middle)
                 }
                 .accessibilityElement(children: .combine)
-                Button { self.adding = nil } label: {
+                Button {
+                    if cameraOrigin == .record(adding) { closeCamera() } else { self.adding = nil }
+                } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 24))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -290,29 +359,30 @@ struct HomeView: View {
             .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 8)
             .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
         } else if !shooting, let id = last, let recent = store.record(id) {
-            HStack(spacing: 22) {
-                Button { addPage(to: id) } label: {
-                    Label(recent.needsBack ? "裏面を撮る" : "ページ追加", systemImage: "plus.rectangle.on.rectangle")
-                        .frame(minHeight: 44).contentShape(Rectangle())
+            VStack(spacing: 2) {
+                if let page = recent.pages.first(where: { $0.id == recentPageID }),
+                   let selection = FamilySelection(record: recent, page: page) {
+                    QuickAlbums(selection: selection).id(selection.id)
                 }
-                if let page = recent.pages.first(where: { $0.id == recentPageID }) {
-                    Button {
-                        if let selection = FamilySelection(record: recent, page: page) {
-                            familyPickerOpen = true
-                            outgoing = selection
-                        }
-                    } label: {
-                        Image(systemName: "square.and.arrow.up").iconTarget()
-                    }.accessibilityLabel("この写真を共有")
+                HStack(spacing: 22) {
+                    Button { openCamera(addingTo: id) } label: {
+                        PaperLabel(title: recent.needsBack ? "裏面を撮る" : "ページ追加", icon: .pocketAddPage, size: 26)
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    if let page = recent.pages.first(where: { $0.id == recentPageID }) {
+                        Button { sharePhoto(recent, page) } label: {
+                            Image(systemName: "square.and.arrow.up").iconTarget()
+                        }.accessibilityLabel("この写真を共有")
+                    }
                 }
-            }
-            .font(.seed(.subheadline))
-            .padding(.horizontal, 18).background(.black.opacity(0.82), in: Capsule())
+                .font(.seed(.subheadline))
+                .padding(.horizontal, 18)
+            }.background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 20))
         }
     }
 
     private var header: some View {
-        BrandBar(family: { present(.family) }) { actions }
+        BrandBar(back: cameraOrigin == nil ? nil : closeCamera, family: { present(.family) }) { actions }
     }
 
     private var importTitle: String { adding == nil ? "写真を取り込む" : "写真をページとして追加" }
@@ -328,7 +398,7 @@ struct HomeView: View {
                 .disabled(importing)
         }
         Button(importTitle, systemImage: "photo.on.rectangle", action: choosePhotos)
-        if screen == .capture {
+        if cameraVisible {
             Button("期限を見る", systemImage: "calendar") { show(.due) }
         }
         Button("設定", systemImage: "gearshape") { present(.preferences) }
@@ -350,7 +420,7 @@ struct HomeView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.75)))
                     } else {
-                        Image(systemName: "square.grid.2x2").font(.system(size: 24, weight: .medium)).frame(height: 30)
+                        PaperIcon(.pocketTray, size: 36)
                     }
                     Text("一覧")
                 }.frame(width: 72, height: 78).contentShape(Rectangle())
@@ -358,7 +428,7 @@ struct HomeView: View {
             Spacer()
             Button { show(.search) } label: {
                 VStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 24, weight: .medium)).frame(height: 30)
+                    PaperIcon(.pocketSearch, size: 36)
                     Text("探す")
                 }.frame(width: 72, height: 78).contentShape(Rectangle())
             }.accessibilityLabel("探す").accessibilityIdentifier("search")
@@ -368,7 +438,7 @@ struct HomeView: View {
     }
 
     private func updateWidget() {
-        ObotokWidgetSnapshot.update(store.records.compactMap(\.widgetDeadline))
+        ObotokWidgetSnapshot.update(store.savedRecords.compactMap(\.widgetDeadline))
     }
 
     private func consumeIntent() {
@@ -395,24 +465,40 @@ struct HomeView: View {
     }
 
     private func present(_ destination: HomeSheet) {
-        adding = nil
         last = nil
         sheet = destination
     }
 
     private func show(_ destination: Destination) {
+        if destination == .capture { deferredCamera = false }
         adding = nil
         picker = false
         last = nil
         sheet = nil
+        cameraOrigin = nil
         archiveID = UUID()
         screen = destination
     }
 
-    private func addPage(to id: UUID) {
+    private func openCamera(addingTo id: UUID? = nil) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.5)
+        deferredCamera = false
         last = nil
         adding = id
-        screen = .capture
+        if !cameraVisible { cameraOrigin = id.map(CameraOrigin.record) ?? .archive }
+    }
+
+    private func closeCamera() {
+        guard !shooting, !albums.sending else { return }
+        last = nil
+        adding = nil
+        cameraOrigin = nil
+    }
+
+    private func sharePhoto(_ record: CaptureRecord, _ page: CapturePage) {
+        guard let selection = FamilySelection(record: record, page: page) else { return }
+        familyPickerOpen = true
+        outgoing = selection
     }
 
     @MainActor
@@ -455,7 +541,9 @@ struct HomeView: View {
         } else if !failed.isEmpty {
             error = "\(failed.joined(separator: "、"))枚目を取り込めませんでした。保存済みは\(saved)枚です。元の写真は残っています。"
         } else if deferredEntry == nil {
-            show(target.map { .detail($0, page: addedPage) } ?? .archive)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            if let target, cameraOrigin == .record(target) { closeCamera() }
+            else { show(target.map { .detail($0, page: addedPage) } ?? .archive) }
         }
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct ReminderControls: View {
     let record: CaptureRecord
@@ -6,10 +7,11 @@ struct ReminderControls: View {
     let edit: () -> Void
     @EnvironmentObject private var store: ArchiveStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var phase
     @State private var busy = false
+    @State private var denied = false
 
     private var stacked: Bool { typeSize >= .xxLarge }
-    private var confirmed: Bool { store.scheduled.contains(record.id) }
 
     var body: some View {
         let proposal = record.notificationProposal
@@ -19,16 +21,24 @@ struct ReminderControls: View {
             } else if let proposal {
                 heading(record.preparationTitle == nil ? "通知案" : "準備の通知案", status: "未予約")
                 time(proposal)
-                Button("この日時に通知する", systemImage: "bell") {
-                    busy = true
-                    Task {
-                        await store.setReminder(proposal, for: record.id)
-                        busy = false
-                    }
-                }.buttonStyle(PaperButton())
+                if denied {
+                    notificationSettings
+                } else {
+                    Button {
+                        busy = true
+                        Task {
+                            await store.setReminder(proposal, for: record.id)
+                            if store.record(record.id)?.reminder == nil { await checkAccess() }
+                            busy = false
+                        }
+                    } label: {
+                        PaperLabel(title: "この日時に通知する", icon: .pocketBell)
+                    }.buttonStyle(PaperButton())
+                }
             } else if !record.isCompleted {
-                Button("日時を選んで通知", systemImage: "calendar.badge.clock", action: edit)
-                    .buttonStyle(PaperButton(outlined: true))
+                Button(action: edit) {
+                    PaperLabel(title: "日時を選んで通知", icon: .pocketBell)
+                }.buttonStyle(PaperButton(outlined: true))
             }
             secondaryActions(proposal: proposal)
             if let days = record.learnedLeadDays, let task = record.taskLabel {
@@ -39,41 +49,60 @@ struct ReminderControls: View {
             }
         }
         .disabled(busy)
+        .task(id: phase) {
+            if phase == .active && proposal != nil { await checkAccess() }
+        }
+    }
+
+    private func checkAccess() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if !Task.isCancelled { denied = settings.authorizationStatus == .denied }
+    }
+
+    @ViewBuilder private var notificationSettings: some View {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            Link("通知がオフです。設定を開く", destination: url)
+                .buttonStyle(PaperButton(outlined: true))
+        }
     }
 
     @ViewBuilder private func scheduled(_ alarm: Date) -> some View {
-        let elapsed = alarm <= Date()
-        let pending = store.schedulingIssue == nil ? "予約を確認中" : "予約未確認"
-        let status = elapsed ? "通知時刻を経過" : (confirmed ? "予約済み" : pending)
-        heading(record.automatic ? "自動通知" : (record.preparationTitle != nil ? "準備の通知" : "通知"), status: status)
+        let status = store.reminderStatus(for: record)
+        heading(record.automatic ? "自動通知" : (record.preparationTitle != nil ? "準備の通知" : "通知"),
+                status: status.rawValue)
         Button(action: edit) { time(alarm) }
             .buttonStyle(.plain).accessibilityHint("通知の日時を変更")
-        if !elapsed && confirmed {
-            Button("期限の一覧で確認", systemImage: "calendar", action: showDeadlines)
-                .buttonStyle(PaperButton(outlined: true))
-        } else if !elapsed, let issue = store.schedulingIssue {
+        if status == .scheduled {
+            Button(action: showDeadlines) {
+                PaperLabel(title: "期限の一覧で確認", icon: .pocketCalendar)
+            }.buttonStyle(PaperButton(outlined: true))
+        } else if status == .unconfirmed, let issue = store.schedulingIssue {
             if case .unconfirmed = issue {
                 Button("同じ日時でもう一度予約", systemImage: "arrow.clockwise") {
                     store.retryReminder(for: record.id)
                 }.buttonStyle(PaperButton())
-            } else if case .notAllowed = issue, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                Link("通知がオフです。設定を開く", destination: url).frame(minHeight: 44)
+            } else if case .notAllowed = issue {
+                notificationSettings
             } else {
                 Text(issue.message).font(.seed(.footnote)).foregroundStyle(Paper.soft)
             }
         }
-        if elapsed {
-            Button("日時を選び直す", systemImage: "calendar.badge.clock", action: edit)
-                .buttonStyle(PaperButton(outlined: true))
+        if status == .elapsed {
+            Button(action: edit) {
+                PaperLabel(title: "日時を選び直す", icon: .pocketCalendar)
+            }.buttonStyle(PaperButton(outlined: true))
         }
     }
 
     private func heading(_ title: String, status: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return layout {
             Text(title).font(.seed(.body, weight: .bold))
-            Spacer(minLength: 0)
+            if !stacked { Spacer(minLength: 0) }
             Text(status).font(.seed(.subheadline)).foregroundStyle(Paper.soft)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func time(_ date: Date) -> some View {
@@ -107,10 +136,7 @@ struct ReminderControls: View {
                 Button("別の日時を選ぶ", action: edit).frame(minHeight: 44)
             }
             if !stacked { Spacer(minLength: 0) }
-            let finish = record.reminder == nil ? "完了にする" : "完了して通知も止める"
-            Button(record.isCompleted ? "未完了に戻す" : finish) {
-                Task { await store.toggleCompleted(record.id) }
-            }.frame(minHeight: 44)
+            CompletionButton(record: record).labelStyle(.titleOnly).frame(minHeight: 44)
         }
         .buttonStyle(.plain)
         .font(.seed(.subheadline, weight: .semibold)).padding(.top, 8)

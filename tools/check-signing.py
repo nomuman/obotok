@@ -1,6 +1,7 @@
 """Verify the local archive's identity and produce Xcode's TestFlight upload options."""
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import sys
 
@@ -39,6 +40,10 @@ def inspect(app, team, bundle, entitlements=signed_entitlements):
             require('group.' + bundle in groups and info.get('ObotokGroup') == 'group.' + bundle,
                     f'App Group missing from {ident}')
         if not suffix:
+            require(re.fullmatch(r'obotok\.[a-z0-9-]+\.workers\.dev', info.get('ObotokShareHost', '')),
+                    'Set OBOTOK_SHARE_HOST to the deployed Obotok Worker before distribution')
+            require(not list(part.rglob('*.storekit')) and not list(part.rglob('*.xctest')),
+                    'Test resources found in the application')
             require(info.get('CKSharingSupported') and info.get('ObotokSigningTeam') == team,
                     'Family invitation handling is unavailable')
             require('CloudKit' in profile.get('com.apple.developer.icloud-services', [])

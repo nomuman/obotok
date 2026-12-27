@@ -31,8 +31,9 @@ struct PagePhoto: View {
     let placement: Placement
     var line: String?
     var query = ""
+    var onLoad: ((UIImage) -> Void)?
     @EnvironmentObject private var store: ArchiveStore
-    @State private var photo: UIImage?
+    @State private var photo: (id: UUID, image: UIImage)?
     @State private var legacy: LocatedLine?
     @State private var failed = false
 
@@ -45,13 +46,13 @@ struct PagePhoto: View {
     var body: some View {
         let location = page.regions == nil ? legacy : line.flatMap { page.location(of: $0, query: query) }
         Group {
-            if let photo {
+            if let cached = photo, cached.id == page.id {
+                let photo = cached.image
                 switch placement {
                 case .full:
                     Image(uiImage: photo).resizable().scaledToFit()
                         .overlay { if let location { overlay(location.mark) } }
                         .compositingGroup()
-                        .expandBadge()
                 case .feature:
                     GeometryReader { bounds in
                         let ratio = max(bounds.size.width / photo.size.width, bounds.size.height / photo.size.height)
@@ -73,13 +74,15 @@ struct PagePhoto: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .animation(.easeOut(duration: 0.16), value: photo?.id)
         .privacySensitive()
         .task(id: page.id) {
-            photo = nil
+            guard photo?.id != page.id else { return }
             failed = false
             let result = await store.thumbnail(for: page, pixels: placement == .feature ? 640 : 1280)
             guard !Task.isCancelled else { return }
-            photo = result
+            photo = result.map { (page.id, $0) }
+            if let result { onLoad?(result) }
             failed = result == nil
         }
         .task(id: Request(page: page.id, line: line, query: query)) {
@@ -129,7 +132,7 @@ struct PagePhoto: View {
 
     private func fallback(_ image: UIImage) -> some View {
         HStack(spacing: 12) {
-            Image(uiImage: image).resizable().scaledToFill().frame(width: 54, height: 52).clipped()
+            Image(uiImage: image).resizable().scaledToFill().frame(width: 52, height: 52).clipped()
             if let line {
                 Text(line).font(.seed(.callout)).lineLimit(2)
             } else {

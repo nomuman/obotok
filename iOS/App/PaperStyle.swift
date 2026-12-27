@@ -84,11 +84,10 @@ extension View {
             .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
-    func photoCorners(angle: Double = 0, border: CGFloat = 4) -> some View {
+    func photoCorners(border: CGFloat = 4) -> some View {
         padding(border).background(Paper.frame)
             .shadow(color: .black.opacity(0.15), radius: 1.1, y: 1)
             .shadow(color: .black.opacity(0.10), radius: 4, y: 3)
-            .rotationEffect(.degrees(angle))
     }
 
     func expandBadge() -> some View {
@@ -100,6 +99,63 @@ extension View {
                 .padding(10).accessibilityHidden(true)
         }
         .contentShape(Rectangle())
+    }
+}
+
+struct PaperIcon: View {
+    let image: ImageResource
+    let size: CGFloat
+    let label: LocalizedStringKey?
+
+    init(_ image: ImageResource, size: CGFloat, label: LocalizedStringKey? = nil) {
+        self.image = image
+        self.size = size
+        self.label = label
+    }
+
+    var body: some View {
+        Image(image)
+            .renderingMode(.original)
+            .resizable().scaledToFit()
+            .frame(width: size, height: size)
+            .shadow(color: .black.opacity(0.16), radius: size * 0.03, y: size * 0.04)
+            .accessibilityLabel(label ?? "")
+            .accessibilityHidden(label == nil)
+    }
+}
+
+struct PaperLabel: View {
+    let title: LocalizedStringKey
+    let icon: ImageResource
+    var size: CGFloat = 28
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if !typeSize.isAccessibilitySize {
+                PaperIcon(icon, size: size)
+            }
+            Text(title)
+        }
+    }
+}
+
+
+private struct PressEffect: ViewModifier {
+    let pressed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? 0.975 : 1)
+            .opacity(pressed ? 0.78 : 1)
+            .animation(.easeOut(duration: pressed ? 0.08 : 0.16), value: pressed)
+    }
+}
+
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(PressEffect(pressed: configuration.isPressed))
     }
 }
 
@@ -119,34 +175,47 @@ struct PaperButton: ButtonStyle {
                 if outlined { RoundedRectangle(cornerRadius: 13).stroke(Paper.ink) }
             }
             .contentShape(Rectangle())
-            .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.74 : 1))
+            .opacity(enabled ? 1 : 0.45)
+            .modifier(PressEffect(pressed: configuration.isPressed))
+    }
+}
+
+struct ObotokWordmark: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                Circle().strokeBorder(Paper.chalk, lineWidth: 5).frame(width: 31, height: 31)
+                Ribbon().fill(Paper.sun).frame(width: 8, height: 18).offset(x: -6, y: -2)
+            }
+            Text("botok").font(.seed(31, relativeTo: .title, weight: .heavy)).tracking(-1.5)
+                .dynamicTypeSize(.large)
+        }
+        .foregroundStyle(Paper.chalk)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Obotok").accessibilityAddTraits(.isHeader)
     }
 }
 
 struct BrandBar<Actions: View>: View {
+    var back: (() -> Void)?
     let family: () -> Void
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 0) {
-                ZStack(alignment: .topTrailing) {
-                    Circle().strokeBorder(Paper.chalk, lineWidth: 5).frame(width: 31, height: 31)
-                    Ribbon().fill(Paper.sun).frame(width: 8, height: 18).offset(x: -6, y: -2)
-                }
-                Text("botok").font(.seed(31, relativeTo: .title, weight: .heavy)).tracking(-1.5)
-                    .dynamicTypeSize(.large)
+            if let back {
+                Button(action: back) { Image(systemName: "chevron.left").iconTarget(19) }
+                    .accessibilityLabel("戻る")
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Obotok").accessibilityAddTraits(.isHeader)
+            ObotokWordmark()
             Spacer(minLength: 0)
-            Button(action: family) { Image(systemName: "person.2").iconTarget(21) }
-                .accessibilityLabel("家族")
+            Button(action: family) { PaperIcon(.pocketFamily, size: 36).iconTarget() }
+                .accessibilityLabel("共有")
             Menu(content: actions) { Image(systemName: "ellipsis").iconTarget(22) }
                 .accessibilityLabel("取り込みと設定")
         }
         .buttonStyle(.plain).foregroundStyle(Paper.chalk).tint(Paper.chalk)
-        .padding(.leading, 24).padding(.trailing, 12).frame(height: 56)
+        .padding(.leading, back == nil ? 24 : 12).padding(.trailing, 12).frame(height: 56)
     }
 }
 

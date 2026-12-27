@@ -6,24 +6,29 @@ struct DetailView: View {
     let query: String
     let showDeadlines: () -> Void
     let addPage: (UUID) -> Void
+    let sharePhoto: (CaptureRecord, CapturePage) -> Void
     @EnvironmentObject private var store: ArchiveStore
-    @EnvironmentObject private var family: FamilyStore
+    @State private var exportingPlus = false
     @Environment(\.dismiss) private var dismiss
     @State private var selected: UUID?
+    @Namespace private var photoTransition
     @State private var expanded: CapturePage?
+    @State private var preview: (id: UUID, image: UIImage)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingReminder = false
     @State private var editingName = false
     @State private var name = ""
     @State private var deleting = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var sharing: FamilySelection?
     @State private var readingOpen = false
 
-    init(id: UUID, page: UUID?, query: String, addPage: @escaping (UUID) -> Void, showDeadlines: @escaping () -> Void) {
+    init(id: UUID, page: UUID?, query: String, addPage: @escaping (UUID) -> Void,
+         sharePhoto: @escaping (CaptureRecord, CapturePage) -> Void, showDeadlines: @escaping () -> Void) {
         self.id = id
         self.query = query
         self.showDeadlines = showDeadlines
         self.addPage = addPage
+        self.sharePhoto = sharePhoto
         _selected = State(initialValue: page)
     }
 
@@ -40,7 +45,12 @@ struct DetailView: View {
                 .foregroundStyle(Paper.chalk).tint(Paper.chalk)
                 .background(Paper.desk.ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
-                .sharePreview($sharing, store: family)
+                .sheet(isPresented: $exportingPlus) {
+                    NavigationStack {
+                        PlusView(record: record)
+                            .toolbar { Button("閉じる") { exportingPlus = false } }
+                    }.privacyCover()
+                }
                 .sheet(isPresented: $editingReminder) {
                     ReminderEditor(record: record).privacyCover()
                 }
@@ -48,12 +58,17 @@ struct DetailView: View {
                 ContentUnavailableView("記録が見つかりません", systemImage: "tray")
             } else { ProgressView() }
         }
-        .fullScreenCover(item: $expanded) { page in
-            PictureInspector(page: page).privacyCover()
+        .fullScreenCover(item: $expanded, onDismiss: PictureInspector.didClose) { page in
+            PictureInspector(title: "写真", preview: preview?.id == page.id ? preview?.image : nil) {
+                guard let data = try? await store.data(for: page), let image = UIImage(data: data) else { return nil }
+                return await image.byPreparingForDisplay() ?? image
+            }
+            .privacyCover()
+            .navigationTransition(.zoom(sourceID: page.id, in: photoTransition))
         }
         .alert("呼び名", isPresented: $editingName) {
             TextField("例　寝室の加湿器", text: $name)
-            Button("保存") { Task { await store.setAlias(name, for: id) } }
+            Button("保存") { store.setAlias(name, for: id) }
             Button("キャンセル", role: .cancel) {}
         } message: { Text("自分の言葉で検索できます。空にすると元の表示に戻ります。") }
         .confirmationDialog("全ページと通知を削除しますか？", isPresented: $deleting, titleVisibility: .visible) {
@@ -64,7 +79,7 @@ struct DetailView: View {
                 }
             }
             Button("キャンセル", role: .cancel) {}
-        } message: { Text("元に戻せません。家族に共有したコピーは残ります。") }
+        } message: { Text("元に戻せません。共有したコピーは残ります。") }
     }
 
     private func usesPhotoTitle(_ record: CaptureRecord, _ page: CapturePage) -> Bool {
@@ -76,24 +91,26 @@ struct DetailView: View {
         PageHeader {
             Button { name = record.alias; editingName = true } label: {
                 HStack(spacing: 5) {
-                    if record.isPinned { Image(systemName: "pin.fill") }
+                    if record.isPinned { PaperIcon(.pocketPin, size: 21) }
+                    if record.isCompleted { PaperIcon(.pocketCheck, size: 21) }
                     Text(usesPhotoTitle(record, page) ? "原本" : record.title)
                 }
                 .frame(minHeight: 44)
             }
             .accessibilityLabel("\(record.title)、呼び名を変更")
+            .accessibilityValue([record.isPinned ? "ピン留め" : nil, record.isCompleted ? "完了" : nil]
+                .compactMap { $0 }.joined(separator: "、"))
         } actions: {
             Menu {
-                Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
-                    Task { await store.togglePin(id) }
-                }
+                RecordActions(record: record)
                 Button("呼び名を変更", systemImage: "pencil") { name = record.alias; editingName = true }
                 Button(record.needsBack ? "裏面を撮る" : "ページを追加", systemImage: "plus.rectangle.on.rectangle") {
                     addPage(id)
                 }
                 Button(shareLabel(record, page), systemImage: "square.and.arrow.up") {
-                    sharing = FamilySelection(record: record, page: page)
+                    sharePhoto(record, page)
                 }
+                Button("PDF・テキスト書き出し", systemImage: "doc.richtext") { exportingPlus = true }
                 Button("記録を削除", systemImage: "trash", role: .destructive) { deleting = true }
             } label: {
                 Image(systemName: "ellipsis").iconTarget(22)
@@ -113,17 +130,26 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 0).id("start")
                     if !dated { headline(record, page, excerpt: excerpt) }
-                    Button { expanded = page } label: {
-                        PagePhoto(page: page, placement: .full, line: mark, query: query)
-                            .id(page.id)
-                            .frame(maxWidth: size.width - 44, maxHeight: photoHeight)
-                            .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
-                            .rotationEffect(.degrees(dated ? -1 : 0))
+                    if dated && record.pages.count > 1 {
+                        Text(record.pagePosition(page))
+                            .font(.seed(.subheadline)).foregroundStyle(Paper.onDesk)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 4).accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
+                    Button { expanded = page } label: {
+                        PagePhoto(page: page, placement: .full, line: mark, query: query) { image in
+                            preview = (page.id, image)
+                        }
+                        .id(page.id)
+                        .expandBadge()
+                        .frame(maxWidth: max(0, size.width - 44), maxHeight: photoHeight)
+                        .matchedTransitionSource(id: page.id, in: photoTransition)
+                        .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
+                    }
+                    .buttonStyle(PressStyle())
                     .frame(maxWidth: .infinity, minHeight: photoHeight)
-                    .padding(.top, dated ? 18 : 6)
-                    .padding(.bottom, dated ? 32 : 24)
+                    .padding(.top, dated && record.pages.count == 1 ? 18 : 6)
+                    .padding(.bottom, 24)
                     .accessibilityLabel("写真を拡大").accessibilityValue(record.pagePosition(page))
                     VStack(alignment: .leading, spacing: 0) {
                         if dated {
@@ -133,7 +159,7 @@ struct DetailView: View {
                         pageStrip(record, selected: page)
                         reading(page)
                         Button(shareLabel(record, page), systemImage: "square.and.arrow.up") {
-                            sharing = FamilySelection(record: record, page: page)
+                            sharePhoto(record, page)
                         }.buttonStyle(PaperButton())
                         if !dated {
                             Paper.rule.frame(height: 1).padding(.vertical, 24)
@@ -145,9 +171,12 @@ struct DetailView: View {
                     .sheetEdge()
                 }
             }
+            .onChange(of: record.pages.count) { oldCount, newCount in
+                if newCount > oldCount { selected = record.pages.last?.id }
+            }
             .onChange(of: page.id) { _, _ in
                 readingOpen = false
-                proxy.scrollTo("start", anchor: .top)
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { proxy.scrollTo("start", anchor: .top) }
             }
         }
     }
@@ -191,6 +220,11 @@ struct DetailView: View {
         return "\(index + 1)枚目を共有"
     }
 
+    private func selectPage(_ page: CapturePage) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.easeOut(duration: 0.16)) { selected = page.id }
+    }
+
     private func pageStrip(_ record: CaptureRecord, selected page: CapturePage) -> some View {
         let stacked = typeSize >= .xxLarge
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -203,10 +237,10 @@ struct DetailView: View {
                             ForEach(Array(record.pages.enumerated()), id: \.element.id) { index, item in
                                 let active = item.id == page.id
                                 Button {
-                                    if active { expanded = item } else { selected = item.id }
+                                    if active { expanded = item } else { selectPage(item) }
                                 } label: {
                                     VStack(spacing: 5) {
-                                        PageThumbnail(page: item).frame(width: 62, height: 50).clipped()
+                                        PageThumbnail(page: item).frame(width: 50, height: 50).clipped()
                                             .overlay { Rectangle().stroke(Paper.rule) }
                                             .padding(2)
                                             .overlay {
@@ -215,18 +249,22 @@ struct DetailView: View {
                                         Text(String(index + 1)).font(.seed(.footnote, weight: active ? .bold : .regular))
                                     }
                                 }
-                                .id(item.id).buttonStyle(.plain)
+                                .id(item.id).buttonStyle(PressStyle())
                                 .accessibilityLabel(record.pagePosition(item))
                                 .accessibilityHint(active ? "写真を拡大" : "このページを表示")
                                 .accessibilityAddTraits(active ? .isSelected : [])
                             }
                         }.padding(2)
                     }
-                    .onChange(of: page.id, initial: true) { _, id in proxy.scrollTo(id, anchor: .center) }
+                    .onChange(of: page.id, initial: true) { old, id in
+                        withAnimation(old == id || reduceMotion ? nil : .smooth(duration: 0.22)) {
+                            proxy.scrollTo(id, anchor: .center)
+                        }
+                    }
                 }
             }
-            Button(record.needsBack ? "裏面を撮る" : "ページを追加", systemImage: "plus") {
-                addPage(id)
+            Button { addPage(id) } label: {
+                PaperLabel(title: record.needsBack ? "裏面を撮る" : "ページを追加", icon: .pocketAddPage, size: 24)
             }.font(.seed(.subheadline, weight: .semibold)).frame(minHeight: 44).layoutPriority(1)
         }
     }
@@ -269,9 +307,9 @@ struct DetailView: View {
                 Text("種類").font(.seed(.subheadline)).foregroundStyle(Paper.soft)
                 Picker("種類", selection: Binding(
                     get: { record.categoryOverride },
-                    set: { item in Task { await store.setCategory(item, for: id) } }
+                    set: { store.setCategory($0, for: id) }
                 )) {
-                    Text("自動（\(record.automaticCategory.label)）").tag(nil as CaptureCategory?)
+                    Text("自動（\(store.automaticCategory(for: record).label)）").tag(nil as CaptureCategory?)
                     ForEach(CaptureCategory.allCases, id: \.self) { item in
                         Text(item.label).tag(Optional(item))
                     }
@@ -297,7 +335,7 @@ struct DetailView: View {
                     .frame(maxWidth: .infinity, alignment: typeSize >= .xxLarge ? .leading : .trailing)
             }
             if record.pages.count > 1, let source = record.deadlineReference?.page, source.id != page.id {
-                Button(record.pagePosition(source) + "の日付を確認") { selected = source.id }.frame(minHeight: 44)
+                Button(record.pagePosition(source) + "の日付を確認") { selectPage(source) }.frame(minHeight: 44)
             }
             Text(record.preparationTitle ?? record.title)
                 .font(.seed(24, relativeTo: .title2, weight: .bold)).tracking(-0.4)
@@ -315,10 +353,10 @@ struct DetailView: View {
             Label("変更のお知らせがあります。元の期限と手動の通知を確認してください。", systemImage: "exclamationmark.triangle")
                 .font(.seed(.subheadline))
         } else if record.dates.count > 1 {
-            Label("複数の日付を写真で確認してください", systemImage: "calendar")
+            PaperLabel(title: "複数の日付を写真で確認してください", icon: .pocketCalendar, size: 24)
                 .font(.seed(.subheadline))
         } else if let date = record.dates.first, !date.explicitYear || !date.confident {
-            Label("日付を写真で確認してください", systemImage: "calendar")
+            PaperLabel(title: "日付を写真で確認してください", icon: .pocketCalendar, size: 24)
                 .font(.seed(.subheadline))
         }
         ForEach(record.pages.filter { !$0.dates.isEmpty }) { source in
@@ -329,7 +367,7 @@ struct DetailView: View {
                 HStack(alignment: .center, spacing: 12) {
                     Text(source.dateLines).textSelection(.enabled).lineSpacing(5)
                     Spacer(minLength: 0)
-                    Button { expanded = source } label: {
+                    Button { selected = source.id; expanded = source } label: {
                         Image(systemName: "doc.text.magnifyingglass")
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -397,55 +435,4 @@ private struct ReminderEditor: View {
             }
         }.archiveErrors()
     }
-}
-
-private struct PictureInspector: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var store: ArchiveStore
-    let page: CapturePage
-    @State private var photo: UIImage?
-    @State private var failed = false
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if let photo { ZoomableImage(image: photo) }
-            else if failed { Text("写真を開けませんでした").foregroundStyle(.white) }
-            else { ProgressView().tint(.white) }
-        }
-        .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 26)).foregroundStyle(.white, .black)
-                    .frame(width: 52, height: 52).contentShape(Rectangle())
-            }.accessibilityLabel("閉じる")
-        }
-        .task {
-            if let data = try? await store.data(for: page), let image = UIImage(data: data) { photo = image }
-            else { failed = true }
-        }
-    }
-}
-
-private struct ZoomableImage: UIViewRepresentable {
-    let image: UIImage
-    final class Coordinator: NSObject, UIScrollViewDelegate {
-        let image = UIImageView()
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { image }
-    }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeUIView(context: Context) -> UIScrollView {
-        let scroll = UIScrollView()
-        scroll.delegate = context.coordinator
-        scroll.maximumZoomScale = 10
-        scroll.bouncesZoom = true
-        let view = context.coordinator.image
-        view.image = image
-        view.contentMode = .scaleAspectFit
-        view.frame = scroll.bounds
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        scroll.addSubview(view)
-        return scroll
-    }
-    func updateUIView(_ view: UIScrollView, context: Context) {}
 }

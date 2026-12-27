@@ -1,0 +1,238 @@
+import SwiftUI
+import StoreKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class PlusStore: ObservableObject {
+    static let productID = "jp.nomuman.obotok.plus"
+    @Published private(set) var unlocked = false
+    @Published private(set) var product: Product?
+    @Published private(set) var busy = false
+    @Published private(set) var message: String?
+    private var entitlementRevision = 0
+    private static let pendingMessage = "購入は承認待ちです。承認されるとPlusが使えます。"
+
+    func observe() async {
+        let updates = StoreKit.Transaction.updates
+        await refresh()
+        for await result in updates {
+            guard !Task.isCancelled else { return }
+            await accept(result)
+        }
+    }
+
+    func refresh(restoring: Bool = false) async {
+        if message == Self.pendingMessage { message = nil }
+        entitlementRevision += 1
+        let revision = entitlementRevision
+        var active = false
+        var verificationFailed = false
+        for await result in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let transaction) = result,
+               transaction.productID == Self.productID, transaction.revocationDate == nil {
+                active = true
+            } else if case .unverified(let transaction, _) = result, transaction.productID == Self.productID {
+                verificationFailed = true
+            }
+        }
+        if revision == entitlementRevision && !Task.isCancelled {
+            unlocked = active
+            if restoring && !active {
+                message = verificationFailed ? "購入の検証ができません。通信環境を確認して、もう一度購入を復元してください。"
+                    : "このApple Accountの購入が見つかりませんでした。"
+            }
+        }
+    }
+
+    func load() async {
+        guard !busy, !unlocked else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        product = try? await Product.products(for: [Self.productID]).first
+        if product == nil { message = "価格を取得できません。通信環境を確認して再度お試しください。" }
+    }
+
+    func purchase() async {
+        guard let product, !busy, !unlocked else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            switch try await product.purchase() {
+            case .success(let result): await accept(result)
+            case .pending: message = Self.pendingMessage
+            case .userCancelled: break
+            @unknown default: message = "購入状況を確認できません。購入を復元してください。"
+            }
+        } catch StoreKitError.userCancelled {
+            return
+        } catch { message = "購入を完了できませんでした。時間をおいてお試しください。" }
+    }
+
+    private func accept(_ result: VerificationResult<StoreKit.Transaction>) async {
+        guard case .verified(let transaction) = result else {
+            message = "購入の検証ができません。購入を復元してください。"
+            return
+        }
+        guard transaction.productID == Self.productID else { return }
+        entitlementRevision += 1
+        unlocked = transaction.revocationDate == nil
+        message = nil
+        await transaction.finish()
+    }
+
+    func restore() async {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            try await AppStore.sync()
+            await refresh(restoring: true)
+        } catch StoreKitError.userCancelled {
+            return
+        } catch { message = "復元できませんでした。Apple Accountと通信環境を確認してください。" }
+    }
+}
+
+struct PlusView: View {
+    var record: CaptureRecord?
+    @EnvironmentObject private var plus: PlusStore
+    @State private var file: PlusFile?
+    @State private var exporting = false
+    @State private var preparing = false
+    @State private var notice: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                PaperLabel(title: "Obotok Plus", icon: .pocketPlus, size: 36)
+                    .font(.seed(.headline, weight: .bold)).foregroundStyle(Paper.soft)
+                Text("ひとつの記録を、\nひとつのファイルに。")
+                    .font(.seed(.largeTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 16) {
+                    benefit(.pocketBook, "写真をまとめてPDFに", "表も裏も、追加した順に1ページずつ。提出や印刷に使えます。")
+                    Divider()
+                    benefit(.pocketText, "読んだ文字をテキストに", "全ページの読み取り結果をまとめて保存。メモや他のアプリで使えます。")
+                }
+                .padding(20).background(Paper.sheet, in: RoundedRectangle(cornerRadius: 17))
+                if plus.unlocked {
+                    Label("購入済み", systemImage: "checkmark.circle.fill").font(.seed(.headline))
+                    if let record {
+                        Text("全\(record.pages.count)ページが対象です。出力したファイルは暗号化されません。文字は原本と照合してください。")
+                        Button("PDFを保存") { prepare(record, type: .pdf) }.buttonStyle(PaperButton())
+                        Button("テキストを保存") { prepare(record, type: .plainText) }
+                            .buttonStyle(PaperButton(outlined: true))
+                            .disabled(record.pages.contains(where: \.pending) || record.pages.allSatisfy { $0.text.isEmpty })
+                        if record.pages.contains(where: \.pending) { Text("文字を読み取り中です。") }
+                        else if record.pages.contains(where: { $0.text.isEmpty }) { Text("文字を読み取れなかったページがあります。") }
+                    } else {
+                        Text("一覧から記録を開き、右上の「…」から「PDF・テキスト書き出し」を選びます。")
+                    }
+                    if preparing { ProgressView("ファイルを作成中") }
+                    if let notice { Text(notice) }
+                } else {
+                    Text("撮影・検索・期限通知・共有・暗号化バックアップは無料で使えます。")
+                        .font(.seed(.callout)).foregroundStyle(Paper.soft)
+                    Text("一度の購入で利用できます。自動更新はありません。").font(.seed(.subheadline))
+                    if let product = plus.product {
+                        Button("\(product.displayPrice) で購入する") { Task { await plus.purchase() } }.buttonStyle(PaperButton())
+                    } else if !plus.busy {
+                        Button("価格を再読み込み") { Task { await plus.load() } }.buttonStyle(PaperButton())
+                    }
+                    if plus.busy { ProgressView("App Storeに確認中") }
+                    if let message = plus.message { Text(message).foregroundStyle(Paper.danger) }
+                    Button("購入を復元") { Task { await plus.restore() } }.frame(maxWidth: .infinity, minHeight: 44)
+                }
+                Link("プライバシーポリシー", destination: ObotokPages.privacy)
+                    .font(.seed(.footnote)).underline()
+            }.padding(24).lineSpacing(4).disabled(plus.busy || preparing)
+        }
+        .background(Paper.page.ignoresSafeArea()).foregroundStyle(Paper.ink).tint(Paper.ink)
+        .navigationTitle("Obotok Plus").navigationBarTitleDisplayMode(.inline)
+        .task { await plus.load() }
+        .fileExporter(isPresented: $exporting, document: file, contentTypes: [file?.type ?? .pdf],
+                      defaultFilename: "Obotok") { result in
+            file = nil
+            switch result {
+            case .success: notice = "ファイルを保存しました。"
+            case .failure: notice = "保存できませんでした。保存先を確認してください。"
+            }
+        } onCancellation: {
+            file = nil
+        }
+    }
+
+    private func benefit(_ icon: ImageResource, _ title: LocalizedStringKey, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            PaperLabel(title: title, icon: icon, size: 34).font(.seed(.headline, weight: .bold))
+            Text(detail).font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+        }
+    }
+
+    private func prepare(_ record: CaptureRecord, type: UTType) {
+        guard plus.unlocked, !preparing else { return }
+        preparing = true
+        notice = nil
+        Task {
+            defer { preparing = false }
+            do {
+                let document = try await PlusFile.make(record.pages, type: type)
+                guard plus.unlocked else { return }
+                file = document
+                exporting = true
+            } catch { notice = "全ページを書き出せませんでした。写真を確認してください。" }
+        }
+    }
+}
+
+struct PlusFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.pdf, .plainText] }
+    let data: Data
+    let type: UTType
+
+    init(data: Data, type: UTType) { self.data = data; self.type = type }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.init(data: bytes, type: configuration.contentType)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+
+    static func make(_ pages: [CapturePage], type: UTType) async throws -> Self {
+        guard !pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        if type == .plainText {
+            let text = pages.enumerated().map { index, page in
+                "【\(index + 1)ページ】\n" + (page.text.isEmpty ? "（読み取り結果なし）" : page.text)
+            }.joined(separator: "\n\n")
+            return Self(data: Data(text.utf8), type: type)
+        }
+        let paper = CGRect(x: 0, y: 0, width: 595, height: 842)
+        var complete = true
+        let data = UIGraphicsPDFRenderer(bounds: paper).pdfData { context in
+            for page in pages {
+                autoreleasepool {
+                    guard let source = CGImageSourceCreateWithURL(ArchiveStore.fileURL(for: page) as CFURL, nil),
+                          let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                              kCGImageSourceCreateThumbnailFromImageAlways: true,
+                              kCGImageSourceCreateThumbnailWithTransform: true,
+                              kCGImageSourceThumbnailMaxPixelSize: 2400
+                          ] as CFDictionary) else { complete = false; return }
+                    let image = UIImage(cgImage: pixels)
+                    let scale = min((paper.width - 36) / image.size.width, (paper.height - 36) / image.size.height)
+                    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                    context.beginPage()
+                    image.draw(in: CGRect(x: (paper.width - size.width) / 2, y: (paper.height - size.height) / 2,
+                                          width: size.width, height: size.height))
+                }
+                if !complete { break }
+            }
+        }
+        guard complete else { throw CocoaError(.fileReadCorruptFile) }
+        return Self(data: data, type: type)
+    }
+}

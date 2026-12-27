@@ -38,7 +38,7 @@ struct ObotokDueIntent: AppIntent {
 }
 
 struct ObotokFamilyIntent: AppIntent {
-    static let title: LocalizedStringResource = "家族の共有を開く"
+    static let title: LocalizedStringResource = "共有を開く"
     static var openAppWhenRun: Bool { true }
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
 
@@ -71,8 +71,8 @@ struct ObotokShortcuts: AppShortcutsProvider {
         )
         AppShortcut(
             intent: ObotokFamilyIntent(),
-            phrases: ["\(.applicationName)で家族の共有を開く"],
-            shortTitle: "家族の共有",
+            phrases: ["\(.applicationName)で共有を開く", "\(.applicationName)で家族の共有を開く"],
+            shortTitle: "共有",
             systemImageName: "person.2"
         )
     }

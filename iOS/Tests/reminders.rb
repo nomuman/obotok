@@ -40,12 +40,33 @@ Dir.mktmpdir('ObotokReminder') do |dir|
            '-configuration', 'Debug', '-derivedDataPath', File.join(dir, 'build'),
            '-destination', "id=#{phone}", '-parallel-testing-enabled', 'NO']
   system(*build, 'build-for-testing', exception: true)
-  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome",
-         "-only-testing:#{name}/#{name}/testSearchAndCancelShare", exception: true)
+  navigation = %w[
+    testCorrectFamilyCodeAndBrowse testResumeAddingPage
+    testDocumentHome testSearchAndCancelShare testEditFromSearchWithoutLeavingResults
+    testZoomedPhotoPansBeforeSwipeBack testPullDownPhotoCancelsOrReturnsToSamePosition
+    testBackFromAddingPageKeepsOriginalSearch testSwipeBackPreservesSearch
+  ]
+  selectors = navigation.map { |test| "-only-testing:#{name}/#{name}/#{test}" }
+  system(*build, 'test-without-building', *selectors, exception: true)
   if runtime.end_with?('.iOS-27-0')
     system('xcrun', 'simctl', 'spawn', phone, 'launchctl', 'kickstart', '-k',
            'user/foreground/com.apple.dasd', exception: true)
   end
   system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
-  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testOpenDeliveredReminder", exception: true)
+  manifest = File.join(fixture, 'record.json')
+  notice = JSON.parse(File.read(manifest))
+  pages = notice.fetch('pages')
+  abort 'Expected one recovered school page' unless pages.length == 1 && !pages.first.fetch('pending')
+  front = '6B859074-6059-423E-90E6-B83055240151'
+  FileUtils.cp(File.expand_path('../../webptest/fixtures/device.jpg', __dir__), File.join(fixture, front + '.jpg'))
+  pages.first['dates'] = [{
+    'id' => 'DF81E180-EAFF-48F2-893D-E51F92C26C15', 'date' => Time.utc(2026, 6, 18) - Time.utc(2001),
+    'source' => '提出期限 2026/06/18', 'label' => '提出期限', 'explicitYear' => true, 'confident' => true
+  }]
+  pages.unshift('id' => front, 'recordID' => notice.fetch('id'), 'format' => 'jpg',
+                'createdAt' => pages.first.fetch('createdAt') - 1, 'text' => '取扱説明書',
+                'dates' => [], 'tags' => [], 'pending' => false, 'failed' => false)
+  File.write(manifest, JSON.generate(notice))
+  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testListOpensDeadlineSource",
+         "-only-testing:#{name}/#{name}/testOpenDeliveredReminder", exception: true)
 end

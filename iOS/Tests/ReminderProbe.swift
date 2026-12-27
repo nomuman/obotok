@@ -5,8 +5,10 @@ final class ReminderProbe: XCTestCase {
     func testDocumentHome() {
         continueAfterFailure = false
         let app = launch(entry: nil)
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
+        let matches = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園"))
+        let row = matches.firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertEqual(matches.count, 1)
         XCTAssertFalse(app.buttons["capture"].exists)
         row.tap()
         XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 5))
@@ -37,12 +39,73 @@ final class ReminderProbe: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 10))
         if !share.isHittable { app.swipeUp() }
         share.tap()
+        let preview = app.buttons["送る写真を拡大"]
+        XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        preview.tap()
+        XCTAssertTrue(app.buttons["閉じる"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.swipeDown()
+        XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(app.buttons["ほかのアプリで送る"].waitForExistence(timeout: 15))
         app.buttons["送らずに戻る"].tap()
         XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 10))
         app.buttons["戻る"].tap()
         XCTAssertTrue(query.waitForExistence(timeout: 10))
         XCTAssertEqual(query.value as? String, "2026")
+        app.buttons["検索語を消す"].tap()
+        XCTAssertNotEqual(query.value as? String, "2026")
+        query.typeText("99999999")
+        XCTAssertTrue(app.staticTexts["見つかりませんでした"].waitForExistence(timeout: 5))
+        app.buttons["検索をやり直す"].tap()
+        XCTAssertTrue(match.waitForExistence(timeout: 5))
+        app.terminate()
+    }
+
+    @MainActor
+    func testCorrectFamilyCodeAndBrowse() {
+        continueAfterFailure = false
+        let app = launch(entry: "family")
+        let receive = app.buttons["コードで写真を受け取る"]
+        XCTAssertTrue(receive.waitForExistence(timeout: 15))
+        receive.tap()
+        let input = app.secureTextFields.firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 15))
+        input.tap()
+        input.typeText("123")
+        let preview = app.buttons["写真を確認する"]
+        preview.tap()
+        let error = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "先頭の OB1")).firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 10))
+        app.buttons["コードを消す"].tap()
+        XCTAssertTrue(error.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(preview.isEnabled)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(input.waitForNonExistence(timeout: 5))
+        let browse = app.buttons["撮ったものを見る"]
+        XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        browse.tap()
+        XCTAssertTrue(browse.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["撮る"].waitForExistence(timeout: 10))
+        app.terminate()
+    }
+
+    @MainActor
+    func testResumeAddingPage() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        XCTAssertTrue(app.buttons["記録の操作"].waitForExistence(timeout: 15))
+        app.buttons["記録の操作"].tap()
+        app.buttons["ページを追加"].firstMatch.tap()
+        let cancel = app.buttons["ページ追加をやめる"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
+        app.activate()
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["写真をページとして追加"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["写真を拡大"].exists)
+        cancel.tap()
+        XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["capture"].exists)
         app.terminate()
     }
 
@@ -65,6 +128,29 @@ final class ReminderProbe: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1' AND enabled == true"),
                                               object: toggle)
         wait(for: [ready], timeout: 15)
+        app.terminate()
+    }
+
+    @MainActor
+    func testListOpensDeadlineSource() {
+        continueAfterFailure = false
+        let app = launch(entry: nil)
+        let list = app.buttons["リストで表示"]
+        XCTAssertTrue(list.waitForExistence(timeout: 15))
+        list.tap()
+        let grid = app.buttons["写真を並べる"]
+        XCTAssertTrue(grid.waitForExistence(timeout: 5))
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                   "提出期限候補", "2枚中2枚目")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let photo = app.buttons["写真を拡大"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        XCTAssertEqual(photo.value as? String, "2枚中2枚目")
+        app.buttons["戻る"].tap()
+        XCTAssertTrue(grid.waitForExistence(timeout: 5))
+        grid.tap()
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
         app.terminate()
     }
 
@@ -95,7 +181,11 @@ final class ReminderProbe: XCTestCase {
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                       "通知から開くテスト", "呼び名")).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 15), "The notification opened the wrong screen")
-        XCTAssertTrue(app.buttons["写真を拡大"].exists)
+        let photo = app.buttons["写真を拡大"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        XCTAssertEqual(photo.value as? String, "2枚中2枚目")
+        app.buttons["記録の操作"].tap()
+        XCTAssertTrue(app.buttons["2枚目を共有"].firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -106,5 +196,132 @@ final class ReminderProbe: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launch()
         return app
+    }
+}
+
+extension ReminderProbe {
+    @MainActor
+    func testEditFromSearchWithoutLeavingResults() {
+        continueAfterFailure = false
+        let app = launch(entry: "search")
+        let query = app.textFields["searchQuery"]
+        XCTAssertTrue(query.waitForExistence(timeout: 15))
+        query.tap()
+        query.typeText("2026")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        for title in ["ピン留め", "完了にする", "未完了に戻す", "ピンを外す"] {
+            row.press(forDuration: 0.65)
+            let action = app.buttons[title].firstMatch
+            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            action.tap()
+            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertEqual(query.value as? String, "2026")
+        }
+        app.terminate()
+    }
+
+    @MainActor
+    func testZoomedPhotoPansBeforeSwipeBack() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        let open = app.buttons["写真を拡大"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        open.tap()
+        let close = app.buttons["閉じる"]
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let photo = app.descendants(matching: .any)["zoomablePhoto"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        center.doubleTap()
+        XCTAssertEqual(photo.value as? String, "拡大中")
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(close.isHittable)
+        app.swipeLeft()
+        XCTAssertTrue(close.isHittable)
+        center.doubleTap()
+        XCTAssertEqual(photo.value as? String, "全体表示")
+        app.swipeLeft()
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(close.exists)
+        app.terminate()
+    }
+
+    @MainActor
+    func testPullDownPhotoCancelsOrReturnsToSamePosition() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        let photo = app.buttons["写真を拡大"]
+        XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        let before = photo.frame.midY
+        photo.tap()
+        let close = app.buttons["閉じる"]
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        let end = start.withOffset(CGVector(dx: 4, dy: 38))
+        start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(close.isHittable)
+        app.swipeDown()
+        XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(close.exists)
+        XCTAssertEqual(photo.frame.midY, before, accuracy: 2)
+        app.terminate()
+    }
+
+    @MainActor
+    func testBackFromAddingPageKeepsOriginalSearch() {
+        continueAfterFailure = false
+        let app = launch(entry: "search")
+        let query = app.textFields["searchQuery"]
+        XCTAssertTrue(query.waitForExistence(timeout: 15))
+        query.tap()
+        query.typeText("2026")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let menu = app.buttons["記録の操作"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        menu.tap()
+        let add = app.buttons.matching(NSPredicate(format: "label IN %@", ["ページを追加", "裏面を撮る"])).firstMatch
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        add.tap()
+        XCTAssertTrue(app.buttons["ページ追加をやめる"].waitForExistence(timeout: 8))
+        app.swipeLeft()
+        XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 5))
+        app.buttons["戻る"].tap()
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        XCTAssertEqual(query.value as? String, "2026")
+        app.terminate()
+    }
+
+    @MainActor
+    func testSwipeBackPreservesSearch() {
+        continueAfterFailure = false
+        let app = launch(entry: "due")
+        let find = app.buttons["探す"]
+        XCTAssertTrue(find.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        find.tap()
+        let query = app.textFields["searchQuery"]
+        XCTAssertTrue(query.waitForExistence(timeout: 8))
+        query.tap()
+        query.typeText("2026")
+        let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 10))
+        match.tap()
+        let photo = app.buttons["写真を拡大"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.swipeRight()
+        XCTAssertFalse(app.buttons["閉じる"].exists)
+        XCTAssertTrue(photo.isHittable)
+        photo.swipeLeft()
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        XCTAssertEqual(query.value as? String, "2026")
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.012, dy: 0.35))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.36)))
+        XCTAssertTrue(app.buttons["戻る"].waitForExistence(timeout: 5))
+        app.swipeLeft()
+        XCTAssertTrue(app.buttons["撮る"].waitForExistence(timeout: 5))
+        app.terminate()
     }
 }

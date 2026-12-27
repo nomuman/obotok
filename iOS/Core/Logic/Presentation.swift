@@ -60,7 +60,34 @@ extension CapturePage {
     }
 }
 
+enum ReminderStatus: String {
+    case unbooked = "未予約"
+    case checking = "予約を確認中"
+    case scheduled = "予約済み"
+    case unconfirmed = "予約未確認"
+    case elapsed = "通知時刻を経過"
+
+    var summary: String {
+        switch self {
+        case .unbooked: return "通知案・未予約"
+        case .scheduled: return "通知を予約済み"
+        default: return rawValue
+        }
+    }
+}
+
 extension CaptureRecord {
+    func reminderStatus(now: Date, confirmed: Bool, hasIssue: Bool) -> ReminderStatus {
+        guard let reminder else { return .unbooked }
+        if reminder <= now { return .elapsed }
+        if confirmed { return .scheduled }
+        return hasIssue ? .unconfirmed : .checking
+    }
+
+    var reminderPage: CapturePage? {
+        widgetDeadline == nil ? nil : deadlineReference?.page
+    }
+
     func pagePosition(_ page: CapturePage) -> String {
         guard pages.count > 1, let index = pages.firstIndex(where: { $0.id == page.id }) else { return "" }
         return "\(pages.count)枚中\(index + 1)枚目"
