@@ -30,11 +30,14 @@ def visible_content(bmp, view):
     def dark_with_controls(values):
         return sum(values) < len(values) * 118 and sum(v > 140 for v in values) > 24
 
+    def light(values):
+        return sum(values) > len(values) * 130
+
     def light_with_text(values):
-        return sum(values) > len(values) * 130 and sum(v < 145 for v in values) > 24
+        return light(values) and sum(v < 145 for v in values) > 24
 
     if view == "archive":
-        return dark_with_controls(band(7, 14)) and light_with_text(band(52, 88))
+        return dark_with_controls(band(7, 14)) and light_with_text(band(52, 76))
     if view == "record":
         return dark_with_controls(band(7, 13)) and light_with_text(band(56, 88))
     if view == "search":
@@ -43,7 +46,7 @@ def visible_content(bmp, view):
         return dark_with_controls(band(7, 24)) and dark_with_controls(band(36, 51)) and light_with_text(band(63, 81))
     if view == "capture":
         return dark_with_controls(band(82, 94)) and dark_with_controls(band(36, 64))
-    return light_with_text(band(13, 47))
+    return light_with_text(band(13, 47)) and light(band(78, 86))
 
 
 def matches_archive(pixels, archive):
