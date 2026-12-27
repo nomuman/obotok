@@ -133,6 +133,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
             let settings = self.output.availablePhotoCodecTypes.contains(.hevc)
                 ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
             settings.photoQualityPrioritization = .balanced
+            settings.isShutterSoundSuppressionEnabled = self.output.isShutterSoundSuppressionSupported
             self.requestID = settings.uniqueID
             self.completion = deliver
             self.output.capturePhoto(with: settings, delegate: self)
