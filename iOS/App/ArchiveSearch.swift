@@ -24,7 +24,7 @@ struct ArchiveSearch: View {
                         if !store.ready {
                             ProgressView("読み込み中").frame(maxWidth: .infinity)
                         } else if results.isEmpty {
-                            empty
+                            empty.padding(.top, typing ? 16 : 0)
                         } else {
                             ForEach(results) { record in
                                 SearchMatch(record: record, query: query)
@@ -32,7 +32,7 @@ struct ArchiveSearch: View {
                         }
                     }.padding(.horizontal, 22)
                 }
-                .defaultScrollAnchor(results.isEmpty && !typeSize.isAccessibilitySize ? .center : .top, for: .alignment)
+                .defaultScrollAnchor(results.isEmpty && !typing && !typeSize.isAccessibilitySize ? .center : .top, for: .alignment)
                 .scrollDismissesKeyboard(.interactively)
             }
             .sheetEdge()
@@ -71,10 +71,10 @@ struct ArchiveSearch: View {
             Button { dismiss() } label: {
                 Text("閉じる").font(.seed(.callout, weight: .semibold))
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    .frame(minWidth: 44, minHeight: 44).fixedSize()
+                    .frame(minWidth: 44, minHeight: 44).fixedSize().contentShape(Rectangle())
             }.accessibilityLabel("閉じる")
         }
-        .foregroundStyle(Paper.chalk).buttonStyle(.plain)
+        .foregroundStyle(Paper.chalk).buttonStyle(PressStyle())
         .frame(minHeight: 56).padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 17)
     }
 
@@ -109,24 +109,27 @@ struct ArchiveSearch: View {
     }
 
     @ViewBuilder private var empty: some View {
+        let short = typing && typeSize.isAccessibilitySize
         if store.records.isEmpty {
             ArchivePrompt(image: .firstPhoto, title: "まだ写真がありません",
                           message: "写真に写った言葉や型番で探せます。",
                           button: "最初の1枚を撮る",
                           icon: PaperIcon(.pocketCamera, size: 26), compact: typing, action: capture)
         } else if filtering {
-            ArchivePrompt(image: .findPaper, title: "条件に合う写真はありません",
+            ArchivePrompt(image: .findPaper, title: short ? "一致する写真なし" : "条件に合う写真はありません",
                           message: query.isEmpty ? "種類やピン留めなどの絞り込みを外せます。" : "同じ言葉で、絞り込みを外して探せます。",
                           button: "すべての写真から探す",
-                          icon: Image(systemName: "line.3.horizontal.decrease.circle"), compact: typing) {
+                          icon: Image(systemName: "line.3.horizontal.decrease.circle"),
+                          compact: typing, shortButton: "条件を外す") {
                 category = nil
                 shelf = .all
             }
         } else {
-            ArchivePrompt(image: .findPaper, title: "見つかりませんでした",
+            ArchivePrompt(image: .findPaper, title: short ? "見つかりません" : "見つかりませんでした",
                           message: "短い言葉や型番の一部で試してください。",
                           button: "検索をやり直す",
-                          icon: PaperIcon(.pocketRetry, size: 25), compact: typing, action: resetQuery)
+                          icon: PaperIcon(.pocketRetry, size: 25), compact: typing,
+                          shortButton: "検索し直す", action: resetQuery)
         }
     }
 }

@@ -8,8 +8,8 @@ struct PageThumbnail: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if let photo, photo.id == page.id {
-                Image(uiImage: photo.image).resizable().scaledToFill()
+            if let image = (photo?.id == page.id ? photo?.image : nil) ?? store.cachedThumbnail(for: page) {
+                Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
             } else {
@@ -111,6 +111,7 @@ struct ArchivePrompt<Icon: View>: View {
     let button: String
     let icon: Icon
     var compact = false
+    var shortButton: String?
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -123,21 +124,26 @@ struct ArchivePrompt<Icon: View>: View {
     var body: some View {
         let tight = compact || typeSize.isAccessibilitySize
         VStack(spacing: 0) {
-            if !typeSize.isAccessibilitySize || (!compact && typeSize < .accessibility4) {
+            if !compact && typeSize < .accessibility4 {
                 Image(image).resizable().scaledToFit()
-                    .frame(height: compact ? 78 : typeSize.isAccessibilitySize ? 90 : 164)
+                    .frame(height: typeSize.isAccessibilitySize ? 90 : 164)
                     .shadow(color: Paper.print.opacity(0.16), radius: 9, x: 2, y: 8)
                     .allowsHitTesting(false).accessibilityHidden(true)
-                    .padding(.bottom, compact ? 10 : 22)
+                    .padding(.bottom, 22)
             }
-            Text(title)
-                .font(.seed(compact ? .headline : .title3, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                if compact && !typeSize.isAccessibilitySize {
+                    Image(image).resizable().scaledToFit().frame(height: 32)
+                }
+                Text(title)
+                    .font(.seed(compact ? .headline : .title3, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
+            }
             if !typeSize.isAccessibilitySize { guidance.padding(.top, 8) }
             Button(action: action) {
                 Group {
                     if typeSize.isAccessibilitySize {
-                        Text(button)
+                        Text(compact ? shortButton ?? button : button)
                     } else {
                         Label { Text(button) } icon: { icon }
                     }
@@ -147,9 +153,11 @@ struct ArchivePrompt<Icon: View>: View {
                 .frame(minHeight: 48).contentShape(Rectangle())
                 .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(lineWidth: 1).opacity(0.5) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(button)
+            .accessibilityHint(compact && typeSize.isAccessibilitySize ? message : "")
             .padding(.top, tight ? 14 : 22)
-            if typeSize.isAccessibilitySize { guidance.padding(.top, 16) }
+            if typeSize.isAccessibilitySize && !compact { guidance.padding(.top, 16) }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

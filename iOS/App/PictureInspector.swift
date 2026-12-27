@@ -44,18 +44,24 @@ struct PictureInspector: View {
                 ZoomableImage(image: photo, title: title, zoomed: $zoomed)
                     .privacySensitive()
             } else {
-                ProgressView().tint(.white)
+                PhotoProgress().tint(.white)
             }
         }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 26)).foregroundStyle(.white, .black)
-                    .frame(width: 52, height: 52).contentShape(Rectangle())
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(.thinMaterial, in: Circle())
+                    .environment(\.colorScheme, .dark)
+                    .frame(width: 56, height: 56).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("閉じる")
+            .accessibilityLabel("写真を閉じる")
+            .accessibilityIdentifier("closePhoto")
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .swipeBack(enabled: !zoomed) { dismiss() }
         .interactiveDismissDisabled(zoomed)
         .task {

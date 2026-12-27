@@ -1,7 +1,34 @@
+import UIKit
 import XCTest
 @testable import Obotok
 
 final class ArchiveStoreChecks: XCTestCase {
+    @MainActor
+    func testPagePreviewsRespectSizeAndDeletion() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 160)).pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 240, height: 160))
+        }
+        let (id, state) = try await disk.insert(image, format: "png", addingTo: nil, sourceID: nil, at: .now)
+        let page = try XCTUnwrap(state.records.first?.pages.first)
+        _ = try await disk.finish(page, reading: PageReading(text: "", tags: [], dates: []))
+        let store = ArchiveStore(disk: disk)
+        await store.start()
+        let small = await store.thumbnail(for: page, pixels: 60)
+        let large = await store.thumbnail(for: page, pixels: 144)
+        XCTAssertEqual(small?.cgImage?.width, 60)
+        XCTAssertEqual(large?.cgImage?.width, 144)
+        let revisited = await store.thumbnail(for: page, pixels: 60)
+        XCTAssertEqual(revisited?.cgImage?.width, 60)
+        await store.delete(id)
+        let afterDeletion = await store.thumbnail(for: page, pixels: 60)
+        XCTAssertNil(afterDeletion)
+    }
+
     @MainActor
     func testFailedWriteRestoresOnlyFailedRecordAndItsSearchIndex() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

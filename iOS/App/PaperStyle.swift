@@ -9,7 +9,7 @@ enum Paper {
         })
     }
 
-    static let desk = color(0x074C42, 0x073F38)
+    static let desk = Color("Desk")
     static let chalk = color(0xFFFDF4, 0xFFFAE9)
     static let onDesk = color(0xC8DFD6)
     static let sun = Color.shutter

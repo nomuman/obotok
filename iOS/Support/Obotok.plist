@@ -32,7 +32,10 @@
 	<key>NSCameraUsageDescription</key>
 	<string>書類や持ち物を撮影し、写真アプリとは別にObotokに保存します。</string>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>Desk</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

@@ -43,7 +43,7 @@ Dir.mktmpdir('ObotokReminder') do |dir|
   navigation = %w[
     testCorrectFamilyCodeAndBrowse testResumeAddingPage
     testDocumentHome testSearchAndCancelShare testEditFromSearchWithoutLeavingResults
-    testZoomedPhotoPansBeforeSwipeBack testPullDownPhotoCancelsOrReturnsToSamePosition
+    testZoomedPhotoPansBeforeSwipeBack testPullDownPhotoCancelsOrReturnsToSamePosition testPinchStaysInPhoto
     testBackFromAddingPageKeepsOriginalSearch testSwipeBackPreservesSearch
   ]
   selectors = navigation.map { |test| "-only-testing:#{name}/#{name}/#{test}" }
@@ -66,7 +66,19 @@ Dir.mktmpdir('ObotokReminder') do |dir|
   pages.unshift('id' => front, 'recordID' => notice.fetch('id'), 'format' => 'jpg',
                 'createdAt' => pages.first.fetch('createdAt') - 1, 'text' => '取扱説明書',
                 'dates' => [], 'tags' => [], 'pending' => false, 'failed' => false)
-  File.write(manifest, JSON.generate(notice))
+  date = pages.last.fetch('dates').first
+  future = Time.now.utc + 14 * 86_400
+  begin
+    pages.last['dates'] = [date.merge('date' => future - Time.utc(2001), 'confident' => false,
+                                     'source' => future.strftime('提出期限 %Y/%m/%d'))]
+    File.write(manifest, JSON.generate(notice))
+    system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDatePreviewKeepsReadingPosition",
+           "-only-testing:#{name}/#{name}/testReviewPhotoWhileChoosingReminder", exception: true)
+    abort 'Reviewing the photo saved a reminder' if JSON.parse(File.read(manifest))['reminder']
+  ensure
+    pages.last['dates'] = [date]
+    File.write(manifest, JSON.generate(notice))
+  end
   system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testListOpensDeadlineSource",
          "-only-testing:#{name}/#{name}/testOpenDeliveredReminder", exception: true)
 end

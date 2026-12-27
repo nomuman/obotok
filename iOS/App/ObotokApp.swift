@@ -172,6 +172,7 @@ struct HomeView: View {
                 ProgressView("読み込み中").tint(Paper.chalk).foregroundStyle(Paper.chalk)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.desk.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.2), value: archiveID)
         .animation(.smooth(duration: reduceMotion ? 0.16 : 0.26), value: cameraVisible)
@@ -193,7 +194,7 @@ struct HomeView: View {
                 .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
             }
             if scene != .active {
-                Color.black.ignoresSafeArea().accessibilityHidden(true)
+                Paper.desk.ignoresSafeArea().accessibilityHidden(true)
             }
         }
     }
@@ -210,7 +211,10 @@ struct HomeView: View {
             }
         }
         .onChange(of: scene) { _, phase in
-            if phase == .background { loadFailed = false }
+            if phase == .background {
+                store.discardThumbnails()
+                loadFailed = false
+            }
             #if !OBOTOK_PURCHASE_TESTS
             if phase == .active { Task { await plus.refresh() } }
             #endif
@@ -611,7 +615,7 @@ private struct PrivacyCover: ViewModifier {
     @Environment(\.scenePhase) private var phase
     func body(content: Content) -> some View {
         content.overlay {
-            if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() }
+            if phase != .active { Paper.desk.ignoresSafeArea().accessibilityHidden(true) }
         }
     }
 }

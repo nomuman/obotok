@@ -32,6 +32,7 @@ final class ArchiveStore: ObservableObject {
     private var writer: Task<Void, Never>?
     var savedRecords: [CaptureRecord] { saved?.records ?? [] }
     private var searchIndex = [UUID: RecordIndex]()
+    private var thumbnails = ArchiveStore.makeThumbnailCache()
     private var reading = false
     private let disk: ArchiveDisk
     private let alarms = LocalAlarms()
@@ -87,8 +88,34 @@ final class ArchiveStore: ObservableObject {
     }
 
     func data(for page: CapturePage) async throws -> Data { try await disk.data(page) }
+
+    private static func makeThumbnailCache() -> NSCache<NSString, UIImage> {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 48
+        cache.totalCostLimit = 20 * 1024 * 1024
+        return cache
+    }
+
+    func discardThumbnails() { thumbnails = Self.makeThumbnailCache() }
+
+    private func thumbnailKey(_ page: CapturePage, pixels: Int) -> NSString {
+        "\(page.recordID)/\(page.id)/\(pixels)" as NSString
+    }
+
+    func cachedThumbnail(for page: CapturePage, pixels: Int = 420) -> UIImage? {
+        thumbnails.object(forKey: thumbnailKey(page, pixels: pixels))
+    }
+
     func thumbnail(for page: CapturePage, pixels: Int = 420) async -> UIImage? {
-        await PageReader.thumbnail(Self.fileURL(for: page), pixels: pixels)
+        let cache = thumbnails
+        let key = thumbnailKey(page, pixels: pixels)
+        if let existing = cache.object(forKey: key) { return existing }
+        let image = await PageReader.thumbnail(disk.url(for: page), pixels: pixels)
+        guard !Task.isCancelled else { return nil }
+        if cache === thumbnails, let image, let bitmap = image.cgImage {
+            cache.setObject(image, forKey: key, cost: bitmap.bytesPerRow * bitmap.height)
+        }
+        return image
     }
 
     func automaticCategory(for record: CaptureRecord) -> CaptureCategory {
@@ -118,7 +145,11 @@ final class ArchiveStore: ObservableObject {
         if let record = record(id) { enqueue(id, .completed(!record.isCompleted)) }
     }
 
-    func delete(_ id: UUID) async { await edit(id, .delete) }
+    func delete(_ id: UUID) async {
+        await edit(id, .delete)
+        if record(id) == nil { discardThumbnails() }
+    }
+
     func retry(_ id: UUID) async { await edit(id, .retry) }
     func forgetRule(for id: UUID) async { await edit(id, .forget) }
 

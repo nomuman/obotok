@@ -81,6 +81,8 @@ actor ArchiveDisk {
             .appendingPathComponent(page.id.uuidString).appendingPathExtension(ext)
     }
 
+    nonisolated func url(for page: CapturePage) -> URL { Self.url(page, in: root) }
+
     private func folder(_ id: UUID) -> URL {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
     }

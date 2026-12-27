@@ -13,7 +13,9 @@ struct DetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: UUID?
     @Namespace private var photoTransition
-    @State private var expanded: CapturePage?
+    @Namespace private var thumbnailTransition
+    @Namespace private var dateTransition
+    @State private var expanded: ExpandedPhoto?
     @State private var preview: (id: UUID, image: UIImage)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingReminder = false
@@ -22,6 +24,12 @@ struct DetailView: View {
     @State private var deleting = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var readingOpen = false
+
+    private struct ExpandedPhoto: Identifiable {
+        let page: CapturePage
+        let origin: Namespace.ID
+        var id: UUID { page.id }
+    }
 
     init(id: UUID, page: UUID?, query: String, addPage: @escaping (UUID) -> Void,
          sharePhoto: @escaping (CaptureRecord, CapturePage) -> Void, showDeadlines: @escaping () -> Void) {
@@ -59,13 +67,14 @@ struct DetailView: View {
                 ContentUnavailableView("記録が見つかりません", systemImage: "tray")
             } else { ProgressView() }
         }
-        .fullScreenCover(item: $expanded, onDismiss: PictureInspector.didClose) { page in
-            PictureInspector(title: "写真", preview: preview?.id == page.id ? preview?.image : nil) {
-                guard let data = try? await store.data(for: page), let image = UIImage(data: data) else { return nil }
-                return await image.byPreparingForDisplay() ?? image
+        .fullScreenCover(item: $expanded, onDismiss: PictureInspector.didClose) { photo in
+            let page = photo.page
+            let image = preview?.id == page.id ? preview?.image : store.cachedThumbnail(for: page)
+            PictureInspector(title: "写真", preview: image) {
+                await store.originalPhoto(for: page)
             }
             .privacyCover()
-            .navigationTransition(.zoom(sourceID: page.id, in: photoTransition))
+            .navigationTransition(.zoom(sourceID: page.id, in: photo.origin))
         }
         .alert("呼び名", isPresented: $editingName) {
             TextField("例　寝室の加湿器", text: $name)
@@ -137,7 +146,7 @@ struct DetailView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.top, 4).accessibilityHidden(true)
                     }
-                    Button { expanded = page } label: {
+                    Button { expanded = ExpandedPhoto(page: page, origin: photoTransition) } label: {
                         PagePhoto(page: page, placement: .full, line: mark, query: query) { image in
                             preview = (page.id, image)
                         }
@@ -239,10 +248,12 @@ struct DetailView: View {
                             ForEach(Array(record.pages.enumerated()), id: \.element.id) { index, item in
                                 let active = item.id == page.id
                                 Button {
-                                    if active { expanded = item } else { selectPage(item) }
+                                    if active { expanded = ExpandedPhoto(page: item, origin: thumbnailTransition) }
+                                    else { selectPage(item) }
                                 } label: {
                                     VStack(spacing: 5) {
                                         PageThumbnail(page: item).frame(width: 50, height: 50).clipped()
+                                            .matchedTransitionSource(id: item.id, in: thumbnailTransition)
                                             .overlay { Rectangle().stroke(Paper.rule) }
                                             .padding(2)
                                             .overlay {
@@ -369,12 +380,13 @@ struct DetailView: View {
                 HStack(alignment: .center, spacing: 12) {
                     Text(source.dateLines).textSelection(.enabled).lineSpacing(5)
                     Spacer(minLength: 0)
-                    Button { selected = source.id; expanded = source } label: {
+                    Button { expanded = ExpandedPhoto(page: source, origin: dateTransition) } label: {
                         Image(systemName: "doc.text.magnifyingglass")
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(record.pages.count == 1 ? "日付を写真で確認" : "\(record.pagePosition(source))の日付を写真で確認")
-                    .buttonStyle(.plain).foregroundStyle(Color("Ink"))
+                    .matchedTransitionSource(id: source.id, in: dateTransition)
+                    .buttonStyle(PressStyle()).foregroundStyle(Color("Ink"))
                 }
             }
         }
@@ -389,11 +401,20 @@ private extension CapturePage {
     }
 }
 
+private extension ArchiveStore {
+    func originalPhoto(for page: CapturePage) async -> UIImage? {
+        guard let data = try? await self.data(for: page), let image = UIImage(data: data) else { return nil }
+        return await image.byPreparingForDisplay() ?? image
+    }
+}
+
 private struct ReminderEditor: View {
     @EnvironmentObject private var store: ArchiveStore
     @Environment(\.dismiss) private var dismiss
     let record: CaptureRecord
     @State private var time: Date
+    @Namespace private var sourceTransition
+    @State private var reviewing: CapturePage?
     @State private var remember = false
     @State private var working = false
 
@@ -407,8 +428,24 @@ private struct ReminderEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let candidate = record.dates.first, record.dates.count == 1 {
-                    Text(candidate.source).font(.seed(.subheadline))
+                if record.dates.count == 1, let candidate = record.dates.first {
+                    if let page = record.deadlineReference?.page {
+                        Button { reviewing = page } label: {
+                            HStack {
+                                Text(candidate.source).multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                                Image(systemName: "doc.text.magnifyingglass")
+                            }
+                            .font(.seed(.subheadline)).frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .matchedTransitionSource(id: page.id, in: sourceTransition)
+                        .accessibilityLabel("日付を写真で確認　\(candidate.source)")
+                        .accessibilityValue(record.pagePosition(page))
+                        .accessibilityIdentifier("reminderSourcePhoto")
+                    } else {
+                        Text(candidate.source).font(.seed(.subheadline))
+                    }
                 }
                 DatePicker("通知する日時", selection: $time, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
@@ -420,9 +457,12 @@ private struct ReminderEditor: View {
                     }
                 }
             }
+            .disabled(working)
             .navigationTitle("通知").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { dismiss() }.disabled(working)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         working = true
@@ -435,6 +475,15 @@ private struct ReminderEditor: View {
                     }.disabled(working || time <= Date())
                 }
             }
-        }.archiveErrors()
+        }
+        .interactiveDismissDisabled(working)
+        .fullScreenCover(item: $reviewing, onDismiss: PictureInspector.didClose) { page in
+            PictureInspector(title: "日付を写真で確認", preview: store.cachedThumbnail(for: page)) {
+                await store.originalPhoto(for: page)
+            }
+            .privacyCover()
+            .navigationTransition(.zoom(sourceID: page.id, in: sourceTransition))
+        }
+        .archiveErrors()
     }
 }

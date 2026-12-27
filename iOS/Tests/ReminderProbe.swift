@@ -42,7 +42,7 @@ final class ReminderProbe: XCTestCase {
         let preview = app.buttons["送る写真を拡大"]
         XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 15))
         preview.tap()
-        XCTAssertTrue(app.buttons["閉じる"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["closePhoto"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.swipeDown()
         XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(app.buttons["ほかのアプリで送る"].waitForExistence(timeout: 15))
@@ -55,7 +55,12 @@ final class ReminderProbe: XCTestCase {
         XCTAssertNotEqual(query.value as? String, "2026")
         query.typeText("99999999")
         XCTAssertTrue(app.staticTexts["見つかりませんでした"].waitForExistence(timeout: 5))
-        app.buttons["検索をやり直す"].tap()
+        let retry = app.buttons["検索をやり直す"]
+        XCTAssertTrue(retry.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        if let keyboard = app.keyboards.allElementsBoundByIndex.first {
+            XCTAssertLessThanOrEqual(retry.frame.maxY, keyboard.frame.minY)
+        }
+        retry.tap()
         XCTAssertTrue(match.waitForExistence(timeout: 5))
         app.terminate()
     }
@@ -129,6 +134,58 @@ final class ReminderProbe: XCTestCase {
                                               object: toggle)
         wait(for: [ready], timeout: 15)
         app.terminate()
+    }
+
+    @MainActor
+    func testDatePreviewKeepsReadingPosition() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        defer { app.terminate() }
+        let photo = app.buttons["写真を拡大"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 15))
+        XCTAssertEqual(photo.value as? String, "2枚中1枚目")
+        let source = app.buttons["2枚中2枚目の日付を写真で確認"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        if !source.isHittable { app.swipeUp() }
+        let position = source.frame.midY
+        source.tap()
+        let close = app.buttons["closePhoto"]
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.swipeDown()
+        XCTAssertTrue(source.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(photo.value as? String, "2枚中1枚目")
+        XCTAssertEqual(source.frame.midY, position, accuracy: 2)
+    }
+
+    @MainActor
+    func testReviewPhotoWhileChoosingReminder() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        defer { app.terminate() }
+        let edit = app.buttons["日時を選んで通知"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 15))
+        if !edit.isHittable { app.swipeUp() }
+        XCTAssertFalse(app.buttons["この日時に通知する"].exists)
+        edit.tap()
+        let source = app.buttons["reminderSourcePhoto"]
+        XCTAssertTrue(source.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(source.value as? String, "2枚中2枚目")
+        source.tap()
+        let viewer = app.descendants(matching: .any)["zoomablePhoto"].firstMatch
+        let close = app.buttons["closePhoto"]
+        XCTAssertTrue(viewer.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        app.swipeDown()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(source.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        source.tap()
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(source.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.buttons["キャンセル"].tap()
+        XCTAssertTrue(source.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(edit.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["この日時に通知する"].exists)
     }
 
     @MainActor
@@ -228,7 +285,7 @@ extension ReminderProbe {
         let open = app.buttons["写真を拡大"]
         XCTAssertTrue(open.waitForExistence(timeout: 15))
         open.tap()
-        let close = app.buttons["閉じる"]
+        let close = app.buttons["closePhoto"]
         XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
         let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let photo = app.descendants(matching: .any)["zoomablePhoto"].firstMatch
@@ -249,6 +306,25 @@ extension ReminderProbe {
     }
 
     @MainActor
+    func testPinchStaysInPhoto() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        let open = app.buttons["写真を拡大"]
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        open.tap()
+        let viewer = app.descendants(matching: .any)["zoomablePhoto"].firstMatch
+        XCTAssertTrue(viewer.waitForExistence(timeout: 5))
+        viewer.pinch(withScale: 2.5, velocity: 2.1)
+        XCTAssertEqual(viewer.value as? String, "拡大中")
+        app.swipeDown()
+        app.swipeRight()
+        XCTAssertTrue(viewer.exists)
+        app.buttons["closePhoto"].tap()
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.terminate()
+    }
+
+    @MainActor
     func testPullDownPhotoCancelsOrReturnsToSamePosition() {
         continueAfterFailure = false
         let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
@@ -256,7 +332,7 @@ extension ReminderProbe {
         XCTAssertTrue(photo.wait(for: \.isHittable, toEqual: true, timeout: 15))
         let before = photo.frame.midY
         photo.tap()
-        let close = app.buttons["閉じる"]
+        let close = app.buttons["closePhoto"]
         XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
         let end = start.withOffset(CGVector(dx: 4, dy: 38))
@@ -312,7 +388,7 @@ extension ReminderProbe {
         let photo = app.buttons["写真を拡大"]
         XCTAssertTrue(photo.waitForExistence(timeout: 10))
         photo.swipeRight()
-        XCTAssertFalse(app.buttons["閉じる"].exists)
+        XCTAssertFalse(app.buttons["closePhoto"].exists)
         XCTAssertTrue(photo.isHittable)
         photo.swipeLeft()
         XCTAssertTrue(query.waitForExistence(timeout: 5))

@@ -25,6 +25,19 @@ private actor LegacyRegions {
     }
 }
 
+struct PhotoProgress: View {
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView()
+            .opacity(visible ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(180))
+                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.12)) { visible = true } }
+            }
+    }
+}
+
 struct PagePhoto: View {
     enum Placement { case full, feature, excerpt }
     let page: CapturePage
@@ -37,6 +50,8 @@ struct PagePhoto: View {
     @State private var legacy: LocatedLine?
     @State private var failed = false
 
+    private var pixels: Int { placement == .feature ? 640 : 1280 }
+
     private struct Request: Equatable {
         let page: UUID
         let line: String?
@@ -46,8 +61,7 @@ struct PagePhoto: View {
     var body: some View {
         let location = page.regions == nil ? legacy : line.flatMap { page.location(of: $0, query: query) }
         Group {
-            if let cached = photo, cached.id == page.id {
-                let photo = cached.image
+            if let photo = (photo?.id == page.id ? photo?.image : nil) ?? store.cachedThumbnail(for: page, pixels: pixels) {
                 switch placement {
                 case .full:
                     Image(uiImage: photo).resizable().scaledToFit()
@@ -71,7 +85,7 @@ struct PagePhoto: View {
             } else if failed {
                 Label("写真を開けません", systemImage: "photo").font(.seed(.footnote))
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                PhotoProgress().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .animation(.easeOut(duration: 0.16), value: photo?.id)
@@ -79,7 +93,7 @@ struct PagePhoto: View {
         .task(id: page.id) {
             guard photo?.id != page.id else { return }
             failed = false
-            let result = await store.thumbnail(for: page, pixels: placement == .feature ? 640 : 1280)
+            let result = await store.thumbnail(for: page, pixels: pixels)
             guard !Task.isCancelled else { return }
             photo = result.map { (page.id, $0) }
             if let result { onLoad?(result) }
