@@ -39,6 +39,10 @@ struct SoundScene: ViewModifier {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     private var options = SoundPreferences()
 
+    init(browsing: Bool) {
+        self.browsing = browsing
+    }
+
     func body(content: Content) -> some View {
         let mix = SoundMix(active: phase == .active, browsing: browsing, music: options.music,
                            volume: options.volume, effects: options.effects, voiceOver: voiceOver)
