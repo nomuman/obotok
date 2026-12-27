@@ -5,15 +5,20 @@ require 'xcodeproj'
 
 phone, bundle, record = ARGV
 abort 'Expected the Obotok test app' unless bundle == 'jp.nomuman.obotok'
-devices = JSON.parse(IO.popen(%w[xcrun simctl list devices -j], &:read)).fetch('devices').values.flatten
-abort 'Expected the disposable simulator' unless devices.any? { |d| d['udid'] == phone && d['name'] == 'ObotokCheck' }
+devices = JSON.parse(IO.popen(%w[xcrun simctl list devices -j], &:read)).fetch('devices')
+runtime = devices.find { |_, list| list.any? { |d| d['udid'] == phone && d['name'] == 'ObotokCheck' } }&.first
+abort 'Expected the disposable simulator' unless runtime
 data = IO.popen(['xcrun', 'simctl', 'get_app_container', phone, bundle, 'data'], &:read).strip
 fixture = File.join(data, 'Library/Application Support/Obotok/CC707670-1859-43CC-AB82-2D414DD871B5')
 abort 'Expected the simulator fixture' unless File.identical?(record, fixture)
-manifest = File.join(fixture, 'record.json')
-sample = JSON.parse(File.read(manifest))
-sample['alias'] = '通知から開くテスト'
-sample['optedOut'] = true
+
+if runtime.end_with?('.iOS-27-0')
+  system('xcrun', 'simctl', 'shutdown', phone, exception: true)
+  system('xcrun', 'simctl', 'boot', phone, exception: true)
+  system('xcrun', 'simctl', 'bootstatus', phone, '-b', exception: true)
+  loaded = IO.popen(['xcrun', 'simctl', 'get_app_container', phone, bundle, 'data'], &:read).strip
+  abort 'Expected to retain the same app container' unless File.identical?(loaded, data)
+end
 
 Dir.mktmpdir('ObotokReminder') do |dir|
   name = 'ReminderProbe'
@@ -35,15 +40,11 @@ Dir.mktmpdir('ObotokReminder') do |dir|
            '-configuration', 'Debug', '-derivedDataPath', File.join(dir, 'build'),
            '-destination', "id=#{phone}", '-parallel-testing-enabled', 'NO']
   system(*build, 'build-for-testing', exception: true)
-  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome",
-         "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
-  system('xcrun', 'simctl', 'shutdown', phone, exception: true)
-  system('xcrun', 'simctl', 'boot', phone, exception: true)
-  system('xcrun', 'simctl', 'bootstatus', phone, '-b', exception: true)
-  loaded = IO.popen(['xcrun', 'simctl', 'get_app_container', phone, bundle, 'data'], &:read).strip
-  abort 'Expected to retain the same app container' unless File.identical?(loaded, data)
-  sample['reminder'] = Time.now.to_i - Time.utc(2001, 1, 1).to_i + 75
-  File.write(manifest + '.tmp', JSON.generate(sample))
-  File.rename(manifest + '.tmp', manifest)
+  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome", exception: true)
+  if runtime.end_with?('.iOS-27-0')
+    system('xcrun', 'simctl', 'spawn', phone, 'launchctl', 'kickstart', '-k',
+           'user/foreground/com.apple.dasd', exception: true)
+  end
+  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
   system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testOpenDeliveredReminder", exception: true)
 end

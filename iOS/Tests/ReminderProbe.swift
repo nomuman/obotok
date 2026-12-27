@@ -26,7 +26,9 @@ final class ReminderProbe: XCTestCase {
     func testAllowNotifications() {
         continueAfterFailure = false
         let app = launch(entry: nil)
-        app.buttons["取り込みと設定"].tap()
+        let menu = app.buttons["取り込みと設定"]
+        XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 30))
+        menu.tap()
         app.buttons["設定"].tap()
         let toggle = app.switches["期限の前に知らせる"].firstMatch
         XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 15))
@@ -34,11 +36,7 @@ final class ReminderProbe: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["許可", "Allow"])).firstMatch
-        if !allow.waitForExistence(timeout: 5), !system.alerts.firstMatch.exists,
-           toggle.isHittable, toggle.isEnabled, toggle.value as? String == "0" {
-            toggle.tap()
-        }
-        XCTAssertTrue(allow.wait(for: \.isHittable, toEqual: true, timeout: 25))
+        XCTAssertTrue(allow.wait(for: \.isHittable, toEqual: true, timeout: 90), "iOS did not present the notification permission prompt")
         allow.tap()
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1' AND enabled == true"),
                                               object: toggle)
@@ -49,7 +47,7 @@ final class ReminderProbe: XCTestCase {
     @MainActor
     func testOpenDeliveredReminder() {
         continueAfterFailure = false
-        let app = launch(entry: "due")
+        let app = launch(entry: "due", reminderID: "CC707670-1859-43CC-AB82-2D414DD871B5")
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let fixture = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "通知から開くテスト")).firstMatch
         XCTAssertTrue(fixture.waitForExistence(timeout: 30), "The due list did not load the reminder fixture")
@@ -77,9 +75,10 @@ final class ReminderProbe: XCTestCase {
     }
 
     @MainActor
-    private func launch(entry: String?) -> XCUIApplication {
+    private func launch(entry: String?, reminderID: String? = nil) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "jp.nomuman.obotok")
         app.launchEnvironment["OBOTOK_TEST_ENTRY"] = entry
+        app.launchEnvironment["OBOTOK_TEST_REMINDER_ID"] = reminderID
         app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launch()
         return app

@@ -224,6 +224,13 @@ struct HomeView: View {
                 loadFailed = screen == nil
                 return
             }
+            #if DEBUG && targetEnvironment(simulator)
+            if let value = ProcessInfo.processInfo.environment["OBOTOK_TEST_REMINDER_ID"],
+               let id = UUID(uuidString: value), let record = store.record(id), record.reminder == nil {
+                await store.setAlias("通知から開くテスト", for: id)
+                await store.setReminder(Date.now.addingTimeInterval(75), for: id)
+            }
+            #endif
             if screen == nil && !store.records.isEmpty { screen = .archive }
             updateWidget()
             await drainInbox()
