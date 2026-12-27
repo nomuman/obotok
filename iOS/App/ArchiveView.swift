@@ -105,7 +105,14 @@ struct ArchiveFilters: View {
 }
 
 struct ArchivePrompt<Icon: View>: View {
-    let image: ImageResource
+    enum Illustration: String {
+        case photoBuddy = "PhotoBuddy"
+        case firstPhoto = "FirstPhoto"
+        case findPaper = "FindPaper"
+        case deskCalendar = "DeskCalendar"
+    }
+
+    let image: Illustration
     let title: String
     let message: String
     let button: String
@@ -125,7 +132,7 @@ struct ArchivePrompt<Icon: View>: View {
         let tight = compact || typeSize.isAccessibilitySize
         VStack(spacing: 0) {
             if !compact && typeSize < .accessibility4 {
-                Image(image).resizable().scaledToFit()
+                Image(decorative: image.rawValue).resizable().scaledToFit()
                     .frame(height: typeSize.isAccessibilitySize ? 90 : 164)
                     .shadow(color: Paper.print.opacity(0.16), radius: 9, x: 2, y: 8)
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -133,7 +140,7 @@ struct ArchivePrompt<Icon: View>: View {
             }
             HStack(spacing: 8) {
                 if compact && !typeSize.isAccessibilitySize {
-                    Image(image).resizable().scaledToFit().frame(height: 32)
+                    Image(decorative: image.rawValue).resizable().scaledToFit().frame(height: 32)
                 }
                 Text(title)
                     .font(.seed(compact ? .headline : .title3, weight: .bold))
@@ -206,7 +213,7 @@ struct ArchiveView<Actions: View>: View {
                         }
                     }
                 }
-                .scrollIndicators(.hidden)
+                .scrollIndicators(typeSize.isAccessibilitySize ? .automatic : .hidden)
                 .animation(.easeOut(duration: 0.18), value: shelf)
                 .animation(.easeOut(duration: 0.18), value: category)
             }
@@ -371,10 +378,10 @@ struct ArchiveView<Actions: View>: View {
 
     private var dock: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            NavigationLink(value: ArchiveRoute.search) { dockItem(.pocketSearch, "探す") }
+            NavigationLink(value: ArchiveRoute.search) { dockItem(.pocketSearch, "探す", motion: .search) }
             Button(action: capture) {
                 VStack(spacing: 3) {
-                    PaperIcon(.pocketCamera, size: 44)
+                    PaperIcon(.pocketCamera, size: 44).iconMotion(.camera)
                         .frame(width: 56, height: 56)
                         .background(Paper.sun, in: Circle())
                         .padding(4).background(Paper.folder, in: Circle())
@@ -384,18 +391,18 @@ struct ArchiveView<Actions: View>: View {
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
             }
             .accessibilityLabel("撮る")
-            NavigationLink(value: ArchiveRoute.due) { dockItem(.pocketCalendar, "期限") }
+            NavigationLink(value: ArchiveRoute.due) { dockItem(.pocketCalendar, "期限", motion: .calendar) }
         }
         .font(.seed(.footnote, weight: .semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 16).padding(.top, -19)
-        .buttonStyle(PressStyle()).foregroundStyle(Paper.folderInk)
+        .padding(.horizontal, 16).padding(.top, typeSize.isAccessibilitySize ? 8 : -19)
+        .buttonStyle(DockPressStyle()).foregroundStyle(Paper.folderInk)
         .background(alignment: .top) { Paper.folderRule.frame(height: 1) }
         .background(Paper.folder.ignoresSafeArea(edges: .bottom))
     }
 
-    private func dockItem(_ icon: ImageResource, _ title: String) -> some View {
+    private func dockItem(_ icon: ImageResource, _ title: String, motion: IconMotion) -> some View {
         VStack(spacing: 3) {
-            PaperIcon(icon, size: 36)
+            PaperIcon(icon, size: 36).iconMotion(motion)
             Text(title)
         }
         .frame(maxWidth: .infinity, minHeight: 68, alignment: .bottom)

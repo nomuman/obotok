@@ -20,6 +20,7 @@ struct DetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingReminder = false
     @State private var editingName = false
+    @State private var newMark: IconMotion?
     @State private var name = ""
     @State private var deleting = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -101,13 +102,20 @@ struct DetailView: View {
         PageHeader {
             Button { name = record.alias; editingName = true } label: {
                 HStack(spacing: 5) {
-                    if record.isPinned { PaperIcon(.pocketPin, size: 21) }
-                    if record.isCompleted { PaperIcon(.pocketCheck, size: 21) }
+                    if record.isPinned {
+                        PaperIcon(.pocketPin, size: 21).iconMotion(.pin, when: newMark == .pin)
+                    }
+                    if record.isCompleted {
+                        PaperIcon(.pocketCheck, size: 21).iconMotion(.check, when: newMark == .check)
+                    }
                     Text(usesPhotoTitle(record, page) ? "原本" : record.title)
                 }
                 .frame(minHeight: 44)
+                .transaction { $0.animation = nil }
             }
             .accessibilityLabel("\(record.title)、呼び名を変更")
+            .onChange(of: record.isPinned) { _, value in newMark = value ? .pin : nil }
+            .onChange(of: record.isCompleted) { _, value in newMark = value ? .check : nil }
             .accessibilityValue([record.isPinned ? "ピン留め" : nil, record.isCompleted ? "完了" : nil]
                 .compactMap { $0 }.joined(separator: "、"))
         } actions: {

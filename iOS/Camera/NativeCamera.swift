@@ -382,7 +382,7 @@ struct NativeCamera<Accessory: View>: View {
                     importButton
                 } else {
                     #if OBOTOK_APP
-                    Image(.firstPhoto).resizable().scaledToFit()
+                    Image(decorative: "FirstPhoto").resizable().scaledToFit()
                         .frame(width: 156, height: 126).padding(.vertical, 10)
                         .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
                         .accessibilityHidden(true)

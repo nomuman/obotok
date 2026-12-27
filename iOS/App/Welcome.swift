@@ -21,6 +21,7 @@ struct Welcome: View {
                         .frame(maxWidth: .infinity, minHeight: compact ? 46 : 56, alignment: .leading)
                     if !scrollActions {
                         Image(decorative: "PhotoBuddy").resizable().scaledToFit()
+                            .iconMotion(.hello)
                             .frame(height: min(180, max(82, bounds.size.height - 450)))
                             .padding(.bottom, compact ? 6 : 12)
                             .accessibilityHidden(true)
@@ -80,10 +81,14 @@ struct Welcome: View {
                     .foregroundStyle(Paper.print).background(Paper.sun, in: RoundedRectangle(cornerRadius: 15))
             }
             Button { start(.archive) } label: {
-                PaperLabel(title: "撮らずに一覧へ", icon: .pocketTray, size: 25)
-                    .foregroundStyle(Paper.ink).frame(maxWidth: .infinity, minHeight: 48)
-                    .contentShape(Rectangle())
+                ViewThatFits(in: .horizontal) {
+                    PaperLabel(title: "撮らずに一覧へ", icon: .pocketTray, size: 25)
+                    Text("撮らずに\n一覧へ").multilineTextAlignment(.center)
+                }
+                .foregroundStyle(Paper.ink).frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
             }
+            .accessibilityLabel("撮らずに一覧へ")
         }.buttonStyle(PressStyle())
     }
 }

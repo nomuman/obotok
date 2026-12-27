@@ -48,7 +48,7 @@ struct ArchiveSearch: View {
 
     private var searchLine: some View {
         HStack(spacing: 8) {
-            PaperIcon(.pocketSearch, size: 29)
+            PaperIcon(.pocketSearch, size: 29).iconMotion(.search, when: !query.isEmpty)
             TextField("写真の文字・型番・呼び名", text: $query, prompt: Text(""))
                 .focused($typing).submitLabel(.search).textFieldStyle(.plain)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
