@@ -104,6 +104,19 @@ bash iOS/Tests/simulator.sh iOS/Build/Build/Products/Debug-iphonesimulator/Oboto
 
 最後のコマンドは使い捨てのシミュレータを作ります。既存の端末は消しません。保存前の通常起動でカメラが開き、保存後の通常起動で一覧と同じ内容が表示されることを検査します。
 
-通知を押して元の記録に戻れることも確かめる場合は、最後のコマンドに `OBOTOK_CHECK_REMINDER=1` を付けます。既定のBundle IDとRubyの `xcodeproj` が必要です。検査専用の一時プロジェクトで、一覧・詳細・撮影の移動と復帰、設定での通知許可を確認します。iOS 27.0では、インストールしたアプリを通知先として認識させるため、検査前に使い捨てのシミュレータを再起動し、通知サーバーの初期化が止まらないよう、通知許可の検査前にその端末内でバックグラウンド処理のスケジューラを再起動します。許可の反映後、アプリが検査用の書類を読み込んだ時点から75秒後に通知を予約します。ローカル通知の表示と、通知を押した後の記録の呼び名と写真を検査します。TestFlightでの利用にはこれらの開発ツールは不要です。
+### 通知から元の記録を開くテスト
+
+通知まで確認する場合は、上の最後のコマンドを次に置き換えます。既定のBundle ID（`jp.nomuman.obotok`）とRubyの `xcodeproj` が必要です。TestFlightで試す場合は、これらの開発ツールは不要です。
+
+```sh
+OBOTOK_CHECK_REMINDER=1 bash iOS/Tests/simulator.sh \
+  iOS/Build/Build/Products/Debug-iphonesimulator/Obotok.app iOS/Build/screens
+```
+
+1. 一覧・詳細・撮影画面の移動と、バックグラウンドからの復帰を確認します。
+2. 設定で通知を許可します。アプリを再起動すると、テスト用の書類を読み込んだ時点から75秒後に届くよう、アプリがローカル通知を予約します。
+3. ホーム画面で通知を待ち、通知にテスト用の学校名や記録の呼び名が含まれないことを確認します。通知を押して、対象の記録の呼び名と「写真を拡大」ボタンが表示されることを確認します。
+
+iOS 27.0では通知の初期化が止まる場合があるため、テスト前に使い捨てのシミュレータを再起動します。さらに通知許可の検査直前に、その端末内でバックグラウンド処理のスケジューラを再起動します。
 
 [検証手順と設計根拠](../docs/ios-acceptance.md) ／ [GitHub Actions](https://github.com/nomuman/obotok/actions/workflows/ios.yml) ／ [LINE Seed JP のライセンス](Resources/LINE-Seed-JP-OFL.txt)
