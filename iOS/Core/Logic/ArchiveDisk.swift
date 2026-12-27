@@ -34,6 +34,7 @@ struct PageReading: Sendable {
     var text: String
     var tags: [String]
     var dates: [DateCandidate]
+    var regions: [TextRegion]?
 }
 
 // Only this actor writes the archive. A page is identified by a stable UUID, never a row index.
@@ -256,6 +257,7 @@ actor ArchiveDisk {
               let i = record.pages.firstIndex(where: { $0.id == page.id && $0.pending }) else { return snapshot() }
         record.pages[i].text = reading?.text ?? ""
         record.pages[i].tags = reading?.tags ?? []
+        record.pages[i].regions = reading?.regions
         record.pages[i].dates = reading?.dates ?? []
         record.pages[i].pending = false
         record.pages[i].failed = reading == nil

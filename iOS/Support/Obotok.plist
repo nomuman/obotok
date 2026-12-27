@@ -23,6 +23,7 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>LINESeedJP-Regular.ttf</string>
+		<string>LINESeedJP-Bold.ttf</string>
 	</array>
 	<key>ObotokGroup</key>
 	<string>group.$(OBOTOK_ID)</string>

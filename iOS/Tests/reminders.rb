@@ -40,7 +40,8 @@ Dir.mktmpdir('ObotokReminder') do |dir|
            '-configuration', 'Debug', '-derivedDataPath', File.join(dir, 'build'),
            '-destination', "id=#{phone}", '-parallel-testing-enabled', 'NO']
   system(*build, 'build-for-testing', exception: true)
-  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome", exception: true)
+  system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testDocumentHome",
+         "-only-testing:#{name}/#{name}/testSearchAndCancelShare", exception: true)
   if runtime.end_with?('.iOS-27-0')
     system('xcrun', 'simctl', 'spawn', phone, 'launchctl', 'kickstart', '-k',
            'user/foreground/com.apple.dasd', exception: true)

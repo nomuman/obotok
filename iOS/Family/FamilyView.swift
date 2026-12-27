@@ -7,10 +7,21 @@ typealias FamilyImport = @MainActor (Data) async throws -> Void
 
 // Capture the page and its file URL together at tap time. A camera callback or
 // a change of the current page must not silently change the outgoing image.
-fileprivate struct FamilySelection: Identifiable {
+struct FamilySelection: Identifiable {
     let id: UUID
     let file: URL
-    let position: String
+    let title: String
+    let number: Int
+    let count: Int
+
+    init?(record: CaptureRecord, page: CapturePage) {
+        guard let index = record.pages.firstIndex(where: { $0.id == page.id }) else { return nil }
+        self.id = page.id
+        self.file = ArchiveStore.fileURL(for: page)
+        self.title = record.title
+        self.number = index + 1
+        self.count = record.pages.count
+    }
 }
 
 private struct PreparedPhoto {
@@ -20,29 +31,12 @@ private struct PreparedPhoto {
     let thumbnail: UIImage
 }
 
-struct FamilyShareButton: View {
-    @ObservedObject var store: FamilyStore
-    let id: UUID
-    var onPresentationChange: ((Bool) -> Void)? = nil
-    let file: URL
-    let position: String
-    @State private var choosing: FamilySelection? = nil
-
-    var body: some View {
-        Button {
-            onPresentationChange?(true)
-            choosing = FamilySelection(id: id, file: file, position: position)
-        } label: {
-            Label("この写真を共有", systemImage: "square.and.arrow.up")
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-        }
-        .sheet(item: $choosing, onDismiss: { onPresentationChange?(false) }) { selection in
-            FamilyView(store: store, selection: selection)
-                .labelStyle(.automatic)
-                .foregroundStyle(.primary)
-                .font(.seed(.body))
-                .tint(Color("Ink"))
-                .privacyCover()
+extension View {
+    func sharePreview(_ selection: Binding<FamilySelection?>, store: FamilyStore,
+                      onDismiss: @escaping () -> Void = {}) -> some View {
+        fullScreenCover(item: selection, onDismiss: onDismiss) { selected in
+            FamilyView(store: store, selection: selected)
+                .font(.seed(.body)).tint(Paper.ink).privacyCover()
         }
     }
 }
@@ -84,41 +78,28 @@ struct FamilyView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if outgoing != nil { outgoingPreview }
-                if outgoing == nil, let invitation = store.invitation {
-                    inviteSection(invitation)
-                }
-                if let failure {
-                    Section {
-                        Label(failure.message, systemImage: "icloud.slash")
-                        if failure.retry {
-                            Button("もう一度試す", systemImage: "arrow.clockwise") { Task { await reload() } }
+            Group {
+                if let selection {
+                    outgoingPreview(selection)
+                } else {
+                    List {
+                        if let invitation = store.invitation { inviteSection(invitation) }
+                        households
+                        if let operationFailure { Text(operationFailure).foregroundStyle(.red) }
+                    }
+                    .listSectionSpacing(16)
+                    .navigationTitle("家族")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("閉じる") { dismiss() }.disabled(busy)
                         }
                     }
-                } else if loading && groups.isEmpty {
-                    ProgressView("家族を確認中")
-                } else {
-                    householdList
                 }
-                if let prepared, prepared.id == outgoing {
-                    Button("ほかのアプリで送る", systemImage: "square.and.arrow.up") {
-                        export = prepared.photo
-                    }
-                }
-                if let operationFailure { Text(operationFailure).foregroundStyle(.red) }
             }
-            .listSectionSpacing(16)
             .font(.seed(.body))
             .disabled(busy)
             .overlay { if busy { ProgressView() } }
-            .navigationTitle(outgoing == nil ? "家族" : "写真を1枚送る")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }.disabled(busy)
-                }
-            }
             .refreshable { await reload() }
         }
         .id(store.version)
@@ -172,30 +153,86 @@ struct FamilyView: View {
         }
     }
 
-    @ViewBuilder private var outgoingPreview: some View {
-        Section {
-            if let prepared, prepared.id == outgoing {
-                NavigationLink {
-                    FamilyInspection(photo: prepared.photo)
-                } label: {
-                    Image(uiImage: prepared.thumbnail)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 210)
-                        .privacySensitive()
-                        .accessibilityLabel("送る写真を拡大")
+    @ViewBuilder private var households: some View {
+        if let failure {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(failure.message, systemImage: "person.2")
+                    .font(.seed(.subheadline))
+                if failure.retry {
+                    Button("もう一度試す", systemImage: "arrow.clockwise") { Task { await reload() } }
+                        .frame(minHeight: 44)
                 }
-            } else if previewFailed {
-                Text(FamilyIssue.image.localizedDescription)
-                Button("写真を読み直す") { retryID = UUID() }
-            } else {
-                ProgressView("写真を確認中")
             }
-        } header: {
-            if let position = selection?.position, !position.isEmpty { Text(position) }
-        } footer: {
-            Text("写真に写った名前や住所も相手に見えます。")
+        } else if loading && groups.isEmpty {
+            ProgressView("家族を確認中")
+        } else {
+            householdList
         }
+    }
+
+    private func outgoingPreview(_ selection: FamilySelection) -> some View {
+        VStack(spacing: 0) {
+            PageHeader(close: true) { Text("共有する写真") } actions: { Color.clear }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text(selection.count == 1 ? "この1枚" : "\(selection.number)枚目")
+                        Text("だけ").marked(Paper.highlight, height: 22, offset: -6)
+                    }
+                    .font(.seed(46, relativeTo: .largeTitle, weight: .bold)).tracking(-1.5)
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    Text("\(selection.title)　全\(selection.count)枚")
+                        .font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+                        .padding(.top, 6).padding(.bottom, 21)
+                    Group {
+                        if let prepared, prepared.id == selection.id {
+                            NavigationLink {
+                                FamilyInspection(photo: prepared.photo)
+                                    .toolbar(.visible, for: .navigationBar)
+                            } label: {
+                                Image(uiImage: prepared.thumbnail).resizable().scaledToFit()
+                                    .frame(maxHeight: 335)
+                                    .expandBadge().photoCorners(border: 6)
+                                    .privacySensitive()
+                            }
+                            .accessibilityLabel("送る写真を拡大")
+                            .buttonStyle(.plain)
+                        } else if previewFailed {
+                            VStack(spacing: 12) {
+                                Text(FamilyIssue.image.localizedDescription)
+                                Button("写真を読み直す") { retryID = UUID() }.frame(minHeight: 44)
+                            }
+                        } else {
+                            ProgressView("写真を確認中").frame(minHeight: 195)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    HStack(alignment: .top, spacing: 10) {
+                        Ribbon().fill(Paper.gold).frame(width: 13, height: 19).padding(.top, 3)
+                        Text("写真に写った名前や住所も相手に見えます。")
+                            .font(.seed(.callout)).lineSpacing(5)
+                    }.padding(.top, 34).padding(.bottom, 20)
+                    Paper.rule.frame(height: 1)
+                    VStack(alignment: .leading, spacing: 12) {
+                        households
+                        if let operationFailure { Text(operationFailure).foregroundStyle(Paper.danger) }
+                    }
+                    .foregroundStyle(Paper.soft).padding(.vertical, 21)
+                    if let prepared, prepared.id == selection.id {
+                        Button("ほかのアプリで送る", systemImage: "square.and.arrow.up") {
+                            export = prepared.photo
+                        }.buttonStyle(PaperButton())
+                    }
+                    Button(postedTo == nil ? "送らずに戻る" : "閉じる") { dismiss() }
+                        .font(.seed(.callout, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48).padding(.top, 9)
+                }
+                .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
+            }
+        }
+        .foregroundStyle(Paper.ink).tint(Paper.ink)
+        .background(Paper.page.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func preparePreview() async {

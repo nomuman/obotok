@@ -25,324 +25,305 @@ struct PageThumbnail: View {
     }
 }
 
-private enum Shelf: String, CaseIterable {
-    case all = "すべて", due = "期限", pinned = "ピン留め", finished = "完了"
+enum ArchiveRoute: Hashable {
+    case search, due
+    case record(UUID, page: UUID? = nil, query: String = "")
 }
 
-private struct RecordLink: Hashable {
-    let id: UUID
-    let page: UUID?
-    var query = ""
+enum Shelf: String, CaseIterable {
+    case all = "すべて", pinned = "ピン留め", finished = "完了"
+
+    func includes(_ record: CaptureRecord) -> Bool {
+        switch self {
+        case .all: return true
+        case .pinned: return record.isPinned
+        case .finished: return record.isCompleted
+        }
+    }
+}
+
+struct ArchiveFilters: View {
+    @Binding var category: ArchiveFilter?
+    @Binding var shelf: Shelf
+
+    var body: some View {
+        Picker("表示", selection: $shelf) {
+            ForEach(Shelf.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        Picker("種類", selection: $category) {
+            Text("すべての種類").tag(nil as ArchiveFilter?)
+            Section("書類") {
+                Text(ArchiveFilter.documents.label).tag(Optional(ArchiveFilter.documents))
+                ForEach(CaptureCategory.allCases.filter(\.isDocument), id: \.self) { item in
+                    Text(item.label).tag(Optional(ArchiveFilter.category(item)))
+                }
+            }
+            Section {
+                ForEach(CaptureCategory.allCases.filter { !$0.isDocument }, id: \.self) { item in
+                    Text(item.label).tag(Optional(ArchiveFilter.category(item)))
+                }
+            }
+        }
+    }
 }
 
 struct ArchiveView<Actions: View>: View {
     let initial: Destination
     let addPage: (UUID) -> Void
     let capture: () -> Void
+    let family: () -> Void
     @ViewBuilder let actions: () -> Actions
     @EnvironmentObject private var store: ArchiveStore
-    @State private var path = [RecordLink]()
-    @State private var query = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var path = [ArchiveRoute]()
     @State private var shelf: Shelf = .all
     @State private var category: ArchiveFilter?
     @State private var started = false
-    @FocusState private var typing: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var filtered: [CaptureRecord] {
-        store.search(query, filter: category).filter { record in
-            switch shelf {
-            case .pinned: return record.isPinned
-            case .finished: return record.isCompleted
-            case .all, .due: return true
-            }
-        }
-    }
+    @AppStorage("archiveList") private var list = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                if !store.ready {
-                    ProgressView("読み込み中").frame(maxWidth: .infinity)
-                } else if store.records.isEmpty {
-                    empty.listRowSeparator(.hidden)
-                } else {
-                    filters
-                    let results = filtered
-                    if shelf == .due {
-                        dates(DeadlineList(results, now: .now, calendar: ArchiveText.calendar))
-                    } else if results.isEmpty {
-                        empty.listRowSeparator(.hidden)
-                    } else {
-                        rows(results)
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .navigationTitle("撮ったもの")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "写真の文字・型番・呼び名")
-            .searchFocused($typing)
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !typing && query.isEmpty && store.ready && !store.records.isEmpty {
-                    captureButton.padding(.vertical, 12)
-                        .frame(maxWidth: .infinity)
-                        .background(.bar)
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("種類", systemImage: category == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") {
-                        Picker("種類", selection: $category) {
-                            Text("すべての種類").tag(nil as ArchiveFilter?)
-                            Section("書類") {
-                                Text(ArchiveFilter.documents.label).tag(Optional(ArchiveFilter.documents))
-                                ForEach(CaptureCategory.allCases.filter(\.isDocument), id: \.self) { item in
-                                    Text(item.label).tag(Optional(ArchiveFilter.category(item)))
-                                }
-                            }
-                            Section {
-                                ForEach(CaptureCategory.allCases.filter { !$0.isDocument }, id: \.self) { item in
-                                    Text(item.label).tag(Optional(ArchiveFilter.category(item)))
-                                }
-                            }
+            GeometryReader { bounds in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        BrandBar(family: family, actions: actions)
+                        if store.ready {
+                            library(height: bounds.size.height)
+                        } else {
+                            ProgressView("読み込み中").tint(Paper.chalk).foregroundStyle(Paper.chalk).padding(40)
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("取り込みと設定", systemImage: "ellipsis.circle", content: actions)
-                }
+                .scrollIndicators(.hidden)
             }
-            .navigationDestination(for: RecordLink.self) { link in
-                DetailView(id: link.id, page: link.page, query: link.query, addPage: addPage)
+            .background(Paper.desk.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { dock }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: ArchiveRoute.self) { route in
+                switch route {
+                case .search:
+                    ArchiveSearch(category: $category, shelf: $shelf)
+                case .due:
+                    DeadlinesView()
+                case .record(let id, let page, let query):
+                    DetailView(id: id, page: page, query: query, addPage: addPage) { path = [.due] }
+                }
             }
             .task {
                 guard !started else { return }
                 started = true
                 switch initial {
-                case .search: typing = true
-                case .due: shelf = .due
-                case .detail(let id, let page): path = [RecordLink(id: id, page: page)]
+                case .search: path = [.search]
+                case .due: path = [.due]
+                case .detail(let id, let page): path = [.record(id, page: page)]
                 default: break
                 }
             }
         }
     }
 
-    private var captureButton: some View {
-        Button(action: capture) {
-            Label("撮る", systemImage: "camera.fill")
-                .labelStyle(.titleAndIcon)
-                .font(.seed(.headline, weight: .semibold))
-                .padding(.horizontal, 32)
-                .padding(.vertical, 12)
-                .frame(minHeight: 52)
-                .foregroundStyle(Color(red: 0.04, green: 0.18, blue: 0.16))
-                .background(Color.shutter, in: Capsule())
-                .contentShape(Capsule())
+    private var filtered: Bool { shelf != .all || category != nil }
+
+    @ViewBuilder private func library(height: CGFloat) -> some View {
+        let records = store.search("", filter: category).filter(shelf.includes)
+        let selected = filtered ? nil : CaptureRecord.featured(in: records, now: .now, calendar: ArchiveText.calendar)
+        if let selected {
+            FeaturedRecord(record: selected)
         }
+        let filed = records.filter { records.count == 1 || $0.id != selected?.id }
+        let groups = Dictionary(grouping: filed) { ArchiveText.calendar.startOfDay(for: $0.createdAt) }
+        let days = groups.keys.sorted(by: >)
+        Text("撮ったもの")
+            .font(.seed(19, relativeTo: .headline, weight: .bold))
+            .foregroundStyle(Paper.folderInk)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.leading, 24).padding(.top, 8).padding(.trailing, 56)
+            .frame(minHeight: 44, alignment: .leading)
+            .background(FolderTab().fill(Paper.folder))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, selected == nil ? 24 : 0)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if filtered { resetFilters }
+            if days.isEmpty {
+                controls(day: nil)
+                empty
+            }
+            ForEach(days, id: \.self) { day in
+                if day == days.first {
+                    controls(day: day)
+                } else {
+                    dayTitle(day).padding(.top, 26).padding(.bottom, 16)
+                }
+                let records = groups[day] ?? []
+                if list || typeSize.isAccessibilitySize {
+                    ForEach(records) { record in
+                        filedPhoto(record, asRow: true)
+                    }
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 19), GridItem(.flexible())],
+                              alignment: .leading, spacing: 13) {
+                        ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
+                            filedPhoto(record, asRow: false, angle: [-2.1, 2.3, -0.9, 1.2][index % 4])
+                        }
+                    }.padding(.top, 6)
+                }
+            }
+        }
+        .padding(.horizontal, 21).padding(.bottom, 36)
+        .frame(maxWidth: .infinity, minHeight: max(0, height - (selected == nil ? 124 : 334)), alignment: .topLeading)
+        .background { Paper.folder.padding(.top, -0.5).padding(.bottom, -height) }
+        .foregroundStyle(Paper.folderInk)
+        .tint(Paper.folderInk)
+    }
+
+    private func dayTitle(_ day: Date) -> some View {
+        Text(PrintDate.recorded(day)).font(.seed(.subheadline, weight: .semibold))
+            .foregroundStyle(Paper.folderSoft).padding(.leading, 3).accessibilityAddTraits(.isHeader)
+    }
+
+    private func controls(day: Date?) -> some View {
+        HStack(spacing: 4) {
+            if let day { dayTitle(day) }
+            Spacer(minLength: 0)
+            if !typeSize.isAccessibilitySize && !store.records.isEmpty {
+                Button { list.toggle() } label: {
+                    Image(systemName: list ? "square.grid.2x2" : "list.bullet").iconTarget(19)
+                }.accessibilityLabel(list ? "写真を並べる" : "リストで表示")
+            }
+            if !store.records.isEmpty {
+                Menu {
+                    ArchiveFilters(category: $category, shelf: $shelf)
+                } label: {
+                    Image(systemName: "slider.horizontal.3").iconTarget(19)
+                }.accessibilityLabel("種類、ピン留め、完了で絞り込む")
+            }
+        }
+        .padding(.trailing, -9).frame(minHeight: 50)
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private var filters: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                Picker("表示", selection: $shelf) {
-                    ForEach(Shelf.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.menu).labelsHidden()
-            } else {
-                HStack(spacing: 0) {
-                    ForEach(Shelf.allCases, id: \.self) { item in
-                        let active = item == shelf
-                        Button { shelf = item } label: {
-                            Text(item.rawValue)
-                                .font(.seed(.subheadline, weight: active ? .semibold : .regular))
-                                .foregroundStyle(active ? Color("Ink") : .supportingText)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .padding(.vertical, 10)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                                .overlay(alignment: .bottom) {
-                                    if active { Capsule().fill(Color("Ink")).frame(height: 3) }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(active ? .isSelected : [])
-                    }
-                }
-                .background(alignment: .bottom) {
-                    Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5)
-                }
-            }
-        }
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        if let category {
-            Button("\(category.label)の絞り込みを解除", systemImage: "xmark.circle") { self.category = nil }
-                .font(.seed(.subheadline))
-        }
+    private var resetFilters: some View {
+        let labels = [category?.label, shelf == .all ? nil : shelf.rawValue].compactMap { $0 }
+        return Button {
+            category = nil
+            shelf = .all
+        } label: {
+            Label(labels.joined(separator: "・") + "の絞り込みを解除", systemImage: "xmark.circle")
+                .font(.seed(.subheadline, weight: .semibold)).frame(minHeight: 44)
+        }.padding(.top, 6)
     }
 
-    @ViewBuilder private func dates(_ list: DeadlineList) -> some View {
-        if list.isEmpty {
-            empty.listRowSeparator(.hidden)
-        } else {
-            if !list.upcoming.isEmpty {
-                Section { rows(list.upcoming, context: .deadlines) } header: {
-                    Text("今日からの期限と通知").foregroundStyle(Color.supportingText)
-                }
-            }
-            if !list.review.isEmpty {
-                Section { rows(list.review, context: .review) } header: {
-                    Text("写真で確認").foregroundStyle(Color.supportingText)
-                }
-            }
-            if !list.past.isEmpty {
-                Section { rows(list.past, context: .deadlines) } header: {
-                    Text("過ぎた日付").foregroundStyle(Color.supportingText)
-                }
+    private func filedPhoto(_ record: CaptureRecord, asRow: Bool, angle: Double = 0) -> some View {
+        NavigationLink(value: ArchiveRoute.record(record.id)) {
+            FiledRecord(record: record, asRow: asRow, angle: angle)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
+                Task { await store.togglePin(record.id) }
             }
         }
     }
 
-    private func rows(_ records: [CaptureRecord], context: RowContext = .library) -> some View {
-        ForEach(records) { record in
-            CaptureRow(record: record, query: query, context: context)
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-                .swipeActions(edge: .leading) {
-                    Button(record.isPinned ? "ピンを外す" : "ピン留め", systemImage: record.isPinned ? "pin.slash" : "pin") {
-                        Task { await store.togglePin(record.id) }
-                    }.tint(Color("Ink"))
-                }
+    private var empty: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "photo.on.rectangle").font(.system(size: 32))
+            Text(filtered ? "条件に合う写真はありません" : "まだ写真がありません")
+                .font(.seed(.headline, weight: .semibold))
+            if !filtered { Text("写真はこの端末に保存します。").font(.seed(.subheadline)) }
         }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 40)
     }
 
-    @ViewBuilder private var empty: some View {
-        if store.records.isEmpty {
-            ContentUnavailableView {
-                Label("まだ写真がありません", systemImage: "photo.on.rectangle")
-            } description: {
-                Text("写真はこの端末に保存します。")
-                    .foregroundStyle(Color.supportingText)
-            } actions: { captureButton }
-        } else if !query.isEmpty || category != nil {
-            ContentUnavailableView {
-                Label("見つかりませんでした", systemImage: "magnifyingglass")
-            } actions: {
-                if shelf != .all || category != nil {
-                    Button("すべての写真から探す") { category = nil; shelf = .all }
-                        .buttonStyle(.bordered).tint(Color("Ink"))
-                } else {
-                    Button("検索をやり直す") { query = ""; typing = true }
-                        .buttonStyle(.bordered).tint(Color("Ink"))
+    private var dock: some View {
+        HStack(spacing: 0) {
+            NavigationLink(value: ArchiveRoute.search) { dockItem("magnifyingglass", "探す") }
+            Button(action: capture) {
+                VStack(spacing: 3) {
+                    Image(systemName: "camera").font(.system(size: 25, weight: .semibold))
+                        .frame(width: 56, height: 56)
+                        .background(Paper.sun, in: Circle())
+                        .padding(4).background(Paper.folder, in: Circle())
+                        .overlay { Circle().stroke(Paper.folderInk, lineWidth: 2) }
+                    Text("撮る")
                 }
+                .frame(maxWidth: .infinity).contentShape(Rectangle())
             }
-        } else {
-            let title = switch shelf {
-            case .due: "期限や通知はありません"
-            case .pinned: "ピン留めした写真はありません"
-            case .finished: "完了した記録はありません"
-            case .all: "写真はありません"
-            }
-            ContentUnavailableView {
-                Label(title, systemImage: shelf == .due ? "calendar" : "tray")
-            } actions: {
-                Button("すべての写真を見る") { shelf = .all }
-                    .buttonStyle(.bordered).tint(Color("Ink"))
-            }
+            .accessibilityLabel("撮る")
+            NavigationLink(value: ArchiveRoute.due) { dockItem("calendar", "期限") }
+        }
+        .font(.seed(.footnote, weight: .semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 16).padding(.top, -19)
+        .buttonStyle(.plain).foregroundStyle(Paper.folderInk)
+        .background(alignment: .top) { Paper.folderRule.frame(height: 1) }
+        .background(Paper.folder.ignoresSafeArea(edges: .bottom))
+    }
+
+    private func dockItem(_ icon: String, _ title: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 23, weight: .medium)).frame(height: 26)
+            Text(title)
+        }
+        .padding(.top, 20)
+        .frame(maxWidth: .infinity, minHeight: 68)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct FolderTab: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: .zero)
+            path.addLine(to: CGPoint(x: rect.width - 46, y: 0))
+            path.addCurve(to: CGPoint(x: rect.width, y: rect.height),
+                          control1: CGPoint(x: rect.width - 23, y: 0),
+                          control2: CGPoint(x: rect.width - 28, y: rect.height))
+            path.addLine(to: CGPoint(x: 0, y: rect.height))
+            path.closeSubpath()
         }
     }
 }
 
-private enum RowContext { case library, deadlines, review }
-
-private struct CaptureRow: View {
+private struct FiledRecord: View {
     @EnvironmentObject private var store: ArchiveStore
     @Environment(\.dynamicTypeSize) private var typeSize
     let record: CaptureRecord
-    let query: String
-    let context: RowContext
+    let asRow: Bool
+    let angle: Double
 
     var body: some View {
-        let match = record.matchingPage(for: query)
-        let reference = record.deadlineReference
-        let target = match?.page ?? (context == .library ? nil : reference?.page)
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-        NavigationLink(value: RecordLink(id: record.id, page: target?.id, query: query)) {
-            layout {
-                if let page = target ?? record.pages.first {
-                    PageThumbnail(page: page)
-                        .frame(width: 80, height: 80)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(record.title)
-                        .font(.seed(.body, weight: .semibold))
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        let layout = asRow ? AnyLayout(HStackLayout(spacing: 15))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+        layout {
+            if let page = record.pages.first {
+                PageThumbnail(page: page)
+                    .frame(width: asRow ? 75 : nil, height: asRow ? 52 : 91)
+                    .photoCorners(angle: angle, border: asRow ? 2 : 4)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    if record.isPinned { Image(systemName: "pin.fill").accessibilityLabel("ピン留め") }
+                    if record.isCompleted { Image(systemName: "checkmark.circle.fill").accessibilityLabel("完了") }
+                    Text(record.title).tracking(-0.6)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    if let excerpt = match?.line, excerpt != record.title {
-                        Text(excerpt).font(.seed(.subheadline)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                }.font(.seed(asRow ? .body : .subheadline, weight: .semibold))
+                if asRow {
+                    Text(store.category(for: record).label + (record.pages.count > 1 ? "　\(record.pages.count)枚" : ""))
+                    if let issue = record.reviewMessage { Text(issue) }
+                    if let date = record.widgetDeadline, let label = record.deadlineCandidate?.label {
+                        Text("\(label)候補　\(PrintDate.dated(date, year: true))")
                     }
-                    status(source: reference?.date.source, excerpt: match?.line).font(.seed(.footnote))
-                    metadata(target).font(.seed(.footnote)).foregroundStyle(Color.supportingText)
+                    if let date = record.reminder {
+                        let state = date <= .now ? "通知時刻を経過" : (store.scheduled.contains(record.id) ? "予約済み" : "予約未確認")
+                        Text("\(state)　\(PrintDate.recorded(date)) \(PrintDate.time(date))")
+                    }
                 }
             }
-            .accessibilityElement(children: .combine)
+            .font(.seed(.footnote)).frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    @ViewBuilder private func status(source: String?, excerpt: String?) -> some View {
-        if record.superseded == true {
-            Label("変更のお知らせあり", systemImage: "exclamationmark.triangle")
-        } else if record.needsBack {
-            Label("裏面を確認", systemImage: "doc.on.doc")
-        } else if !record.isCompleted {
-            if let date = record.widgetDeadline, let due = record.deadlineCandidate {
-                Label {
-                    Text("\(due.label)の候補　\(date, format: .dateTime.year().month().day())")
-                } icon: { Image(systemName: "calendar") }
-                .foregroundStyle(Color("Ink"))
-            } else if !record.isProcessing, let source, context != .library || record.deadlineCandidate != nil {
-                if source != record.title && source != excerpt {
-                    Text(context == .review ? source : "要確認　\(source)")
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                } else if context != .review {
-                    Text("日付は写真で確認")
-                }
-            }
-        }
-        if let alarm = record.reminder {
-            let confirmed = store.scheduled.contains(record.id)
-            let prefix = alarm <= Date() ? "通知時刻を経過" : (confirmed ? "通知" : "予約未確認")
-            Label {
-                Text("\(prefix)　\(alarm, format: .dateTime.year().month().day().hour().minute())")
-            } icon: { Image(systemName: confirmed ? "bell" : "clock") }
-        }
-    }
-
-    private func metadata(_ target: CapturePage?) -> some View {
-        var parts = [store.category(for: record).label]
-        if context == .library && (target == nil || record.pages.count == 1) {
-            let style = Date.FormatStyle.dateTime.locale(Locale(identifier: "ja_JP")).month().day()
-            let thisYear = ArchiveText.calendar.isDate(record.createdAt, equalTo: .now, toGranularity: .year)
-            let date = record.createdAt.formatted(thisYear ? style : style.year())
-            parts.append("\(date)に記録")
-        } else if context == .review && record.dates.count > 1 {
-            parts.append("日付\(record.dates.count)件")
-        }
-        if record.pages.count > 1 {
-            if let target {
-                parts.append(record.pagePosition(target))
-            } else { parts.append("\(record.pages.count)枚") }
-        }
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if record.isPinned { Image(systemName: "pin.fill").accessibilityLabel("ピン留め") }
-            if record.isCompleted { Image(systemName: "checkmark.circle.fill").accessibilityLabel("完了") }
-            Text(parts.joined(separator: typeSize.isAccessibilitySize ? "\n" : "  ·  "))
-        }
+        .padding(.vertical, asRow ? 10 : 0)
+        .overlay(alignment: .bottom) { if asRow { Paper.folderRule.frame(height: 1) } }
+        .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 

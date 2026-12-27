@@ -5,6 +5,62 @@
 	};
 	objectVersion = 56;
 	objects = {
+		19FE0EC6B882AD7D07743ADE = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ArchiveSearch.swift;
+			path = "App/ArchiveSearch.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		A7D5B53320B26E1679AE5D56 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = DeadlinesView.swift;
+			path = "App/DeadlinesView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		C6EFB218DE623A359A4ED271 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = FeaturedRecord.swift;
+			path = "App/FeaturedRecord.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		F32AAF1620D9F917B4F2BF6D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = MilkCarton.swift;
+			path = "App/MilkCarton.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		E1EC7A5628E35E8E69D10307 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PagePhoto.swift;
+			path = "App/PagePhoto.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		F95677DB1EE42A873E28B6BB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PaperStyle.swift;
+			path = "App/PaperStyle.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		8008013271CA80619EE5382A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = Presentation.swift;
+			path = "Core/Logic/Presentation.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		82C7ACB57E38C1E289189546 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ReminderControls.swift;
+			path = "App/ReminderControls.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		00F6EFBEA757C30C9149BB9F = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -159,6 +215,13 @@
 			path = "Resources/LINESeedJP-Regular.ttf";
 			sourceTree = SOURCE_ROOT;
 		};
+		B21D00C847E85A0000B01D01 = {
+			isa = PBXFileReference;
+			lastKnownFileType = file.ttf;
+			name = "LINESeedJP-Bold.ttf";
+			path = "Resources/LINESeedJP-Bold.ttf";
+			sourceTree = SOURCE_ROOT;
+		};
 		3A7C2FE66C74C5F7045B3173 = {
 			isa = PBXFileReference;
 			lastKnownFileType = folder.assetcatalog;
@@ -303,6 +366,13 @@
 			isa = PBXGroup;
 			name = App;
 			children = (
+				19FE0EC6B882AD7D07743ADE,
+				A7D5B53320B26E1679AE5D56,
+				C6EFB218DE623A359A4ED271,
+				F32AAF1620D9F917B4F2BF6D,
+				E1EC7A5628E35E8E69D10307,
+				F95677DB1EE42A873E28B6BB,
+				82C7ACB57E38C1E289189546,
 				00F6EFBEA757C30C9149BB9F,
 				D3ACC9EBC5E65AE60D5A6341,
 				8A354A01B89657A85B1714F5,
@@ -335,6 +405,7 @@
 				A6198192C2C19EDEA001411D,
 				DE840FA0BE187EC71E5D9988,
 				62380CF21C81A7598B020594,
+				8008013271CA80619EE5382A,
 				806D4E3A91B7FC93979CF92F,
 				1FE13D099D4D9B27C47947BE,
 			);
@@ -367,6 +438,7 @@
 			children = (
 				D8143794253822D6730248C0,
 				2399C39F2071E6429DD599F1,
+				B21D00C847E85A0000B01D01,
 				3A7C2FE66C74C5F7045B3173,
 			);
 			sourceTree = "<group>";
@@ -442,6 +514,38 @@
 				6754AF9632A2745E85C293E5,
 			);
 			sourceTree = "<group>";
+		};
+		817B4ADB8E5A7FB4C4BC5277 = {
+			isa = PBXBuildFile;
+			fileRef = 19FE0EC6B882AD7D07743ADE;
+		};
+		70E2A9D4AF84AC2DBD24591A = {
+			isa = PBXBuildFile;
+			fileRef = A7D5B53320B26E1679AE5D56;
+		};
+		B8DB0768768CB69192C0AD9D = {
+			isa = PBXBuildFile;
+			fileRef = C6EFB218DE623A359A4ED271;
+		};
+		061F039CD5848AAFBDE12085 = {
+			isa = PBXBuildFile;
+			fileRef = F32AAF1620D9F917B4F2BF6D;
+		};
+		4116D7DBAE6152AF0318B424 = {
+			isa = PBXBuildFile;
+			fileRef = E1EC7A5628E35E8E69D10307;
+		};
+		7C36D5E662127F2705AF90AF = {
+			isa = PBXBuildFile;
+			fileRef = F95677DB1EE42A873E28B6BB;
+		};
+		80441B94C27E4981E532EA2B = {
+			isa = PBXBuildFile;
+			fileRef = 8008013271CA80619EE5382A;
+		};
+		062C018AD472E059A1AAB6A2 = {
+			isa = PBXBuildFile;
+			fileRef = 82C7ACB57E38C1E289189546;
 		};
 		3F2D2D1D6EDAB17A969CCDEA = {
 			isa = PBXBuildFile;
@@ -539,6 +643,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				817B4ADB8E5A7FB4C4BC5277,
+				70E2A9D4AF84AC2DBD24591A,
+				B8DB0768768CB69192C0AD9D,
+				061F039CD5848AAFBDE12085,
+				4116D7DBAE6152AF0318B424,
+				7C36D5E662127F2705AF90AF,
+				80441B94C27E4981E532EA2B,
+				062C018AD472E059A1AAB6A2,
 				3F2D2D1D6EDAB17A969CCDEA,
 				4588D3A2D9A152C5BAE6CD66,
 				01DAE599021E938BEF77E384,
@@ -576,6 +688,10 @@
 			isa = PBXBuildFile;
 			fileRef = 2399C39F2071E6429DD599F1;
 		};
+		B21D00C847E85A0000B01D02 = {
+			isa = PBXBuildFile;
+			fileRef = B21D00C847E85A0000B01D01;
+		};
 		D359E5572C37931697A6AC4F = {
 			isa = PBXBuildFile;
 			fileRef = D8143794253822D6730248C0;
@@ -593,6 +709,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4230ACB861C34F233E93CA7F,
+				B21D00C847E85A0000B01D02,
 				D359E5572C37931697A6AC4F,
 				48A798E521EC574A2375E325,
 				EE50B53D01F1CDCFFA60F2EA,
@@ -1091,7 +1208,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				MARKETING_VERSION = 0.1.0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
@@ -1117,7 +1234,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				MARKETING_VERSION = 0.1.0;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_TESTABILITY = NO;

@@ -61,8 +61,10 @@ enum PageReader {
                 request.usesLanguageCorrection = false
                 let handler = VNImageRequestHandler(cgImage: image, options: [:])
                 try handler.perform([request])
+                var regions = [TextRegion]()
                 let lines = (request.results ?? []).compactMap { observation -> ArchiveText.Line? in
                     guard let best = observation.topCandidates(1).first else { return nil }
+                    regions.append(region(best, in: observation.boundingBox))
                     return (best.string, best.confidence, observation.boundingBox)
                 }
                 let dates = ArchiveText.recognizedDates(in: lines, takenAt: page.createdAt, calendar: ArchiveText.calendar)
@@ -74,9 +76,25 @@ enum PageReader {
                         if let name = objectHints[hit.identifier] { tags.append(name) }
                     }
                 }
-                return PageReading(text: lines.map(\.text).joined(separator: "\n"), tags: tags, dates: dates)
+                return PageReading(text: lines.map(\.text).joined(separator: "\n"), tags: tags, dates: dates,
+                                   regions: regions)
             }
         }.value
+    }
+
+    private static func region(_ text: VNRecognizedText, in bounds: CGRect) -> TextRegion {
+        func upright(_ box: CGRect) -> CGRect {
+            CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
+        }
+        var region = TextRegion(bounds: upright(bounds))
+        let value = text.string
+        for digits in value.split(whereSeparator: { !$0.isNumber }) where digits.count > 1 && digits.count < value.count {
+            if let box = try? text.boundingBox(for: digits.startIndex..<digits.endIndex) {
+                region.numbers.append(.init(start: value.distance(from: value.startIndex, to: digits.startIndex),
+                                            length: digits.count, bounds: upright(box.boundingBox)))
+            }
+        }
+        return region
     }
 
     // Closed vocabulary for finding objects, never used for dates, disposal or alerts.

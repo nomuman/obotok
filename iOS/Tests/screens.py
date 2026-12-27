@@ -18,20 +18,30 @@ def visible_content(bmp, view):
     assert channels in (3, 4), "Expected an RGB or RGBA screenshot"
     height = abs(signed_height)
     stride = (width * channels + 3) & ~3
-    start, end = {
-        "record": (52, 88),  # The archive behind it has no text in this band.
-        "search": (64, 90),  # Japanese keyboard.
-        "capture": (82, 94),  # Simulated shutter and archive thumbnail.
-    }.get(view, (13, 47))
-    values = bytearray()
-    for y in range(height * start // 100, height * end // 100):
-        row = height - y - 1 if signed_height > 0 else y
-        left = offset + row * stride + width // 24 * channels + 1
-        values.extend(bmp[left:left + width * 11 // 12 * channels:channels * 3])
+
+    def band(start, end):
+        values = bytearray()
+        for y in range(height * start // 100, height * end // 100):
+            row = height - y - 1 if signed_height > 0 else y
+            left = offset + row * stride + width // 24 * channels + 1
+            values.extend(bmp[left:left + width * 11 // 12 * channels:channels * 3])
+        return values
+
+    def dark_with_controls(values):
+        return sum(values) < len(values) * 118 and sum(v > 140 for v in values) > 24
+
+    def light_with_text(values):
+        return sum(values) > len(values) * 130 and sum(v < 145 for v in values) > 24
+
+    if view == "archive":
+        return dark_with_controls(band(7, 14)) and light_with_text(band(52, 88))
+    if view == "record":
+        return dark_with_controls(band(7, 13)) and light_with_text(band(56, 88))
+    if view == "search":
+        return dark_with_controls(band(7, 15)) and light_with_text(band(64, 90))
     if view == "capture":
-        return sum(values) < len(values) * 100 and sum(v > 140 for v in values) > 10
-    # White splash screens, unrendered black frames and spinners are insufficient.
-    return sum(values) > len(values) * 130 and sum(v < 145 for v in values) > 24
+        return dark_with_controls(band(82, 94)) and dark_with_controls(band(36, 64))
+    return light_with_text(band(13, 47))
 
 
 def matches_archive(pixels, archive):

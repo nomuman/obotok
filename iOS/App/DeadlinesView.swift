@@ -1,0 +1,216 @@
+import SwiftUI
+
+struct DeadlinesView: View {
+    @EnvironmentObject private var store: ArchiveStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let list = DeadlineList(store.records, now: .now, calendar: ArchiveText.calendar)
+        VStack(spacing: 0) {
+            PageHeader {
+                Text("期限")
+            } actions: {
+                NavigationLink(value: ArchiveRoute.search) {
+                    Image(systemName: "magnifyingglass").iconTarget()
+                }.accessibilityLabel("探す")
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !store.ready {
+                        ProgressView("読み込み中").frame(maxWidth: .infinity)
+                    } else if list.isEmpty {
+                        empty
+                    }
+                    ForEach(Array(list.upcoming.enumerated()), id: \.element.id) { index, record in
+                        if let date = record.nextEvent(after: .now, calendar: ArchiveText.calendar) {
+                            let previous = index > 0 ? list.upcoming[index - 1] : nil
+                            let lastDate = previous?.nextEvent(after: .now, calendar: ArchiveText.calendar)
+                            if lastDate.map({ PrintDate.month($0) }) != PrintDate.month(date) {
+                                month(date)
+                            }
+                            DeadlineSpread(record: record, month: date)
+                        }
+                    }
+                    if !list.review.isEmpty {
+                        section("写真で確認", records: list.review)
+                    }
+                    if !list.past.isEmpty {
+                        section("過ぎた日付", records: list.past)
+                    }
+                }
+                .padding(.horizontal, 24).padding(.bottom, 26)
+            }
+        }
+        .foregroundStyle(Paper.ink).tint(Paper.ink)
+        .background(Paper.page.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func month(_ date: Date) -> some View {
+        let cal = ArchiveText.calendar
+        return HStack(alignment: .center, spacing: 20) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(String(cal.component(.year, from: date)))
+                Text("年").font(.seed(.title2, weight: .bold)).padding(.trailing, 6)
+                Text(String(cal.component(.month, from: date)))
+                Text("月").font(.seed(.title2, weight: .bold))
+            }
+            .font(.seed(38, relativeTo: .largeTitle, weight: .bold)).tracking(-1.3)
+            .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
+            .accessibilityElement(children: .ignore).accessibilityLabel(PrintDate.month(date))
+            .accessibilityAddTraits(.isHeader)
+            Paper.ink.frame(height: 1)
+        }
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder private func section(_ title: String, records: [CaptureRecord]) -> some View {
+        Paper.ink.frame(height: 1.5).padding(.top, 18)
+        HStack {
+            Text(title).font(.seed(.body, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if records.allSatisfy({ $0.reminder == nil }) {
+                Text("通知なし").font(.seed(14, relativeTo: .subheadline)).foregroundStyle(Paper.soft)
+            }
+        }.padding(.top, 20).padding(.bottom, 9)
+        ForEach(records) { record in
+            let ref = record.deadlineReference
+            NavigationLink(value: ArchiveRoute.record(record.id, page: ref?.page.id)) {
+                HStack(spacing: 13) {
+                    if let page = ref?.page ?? record.pages.first {
+                        PageThumbnail(page: page).frame(width: 53, height: 52)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(record.title).font(.seed(.callout, weight: .bold)).tracking(-0.35)
+                        Group {
+                            if let ref {
+                                let other = record.dates.count - 1
+                                Text(ref.date.source + (other > 0 ? "　ほか\(other)件" : ""))
+                            }
+                            if record.superseded == true { Text("変更のお知らせあり") }
+                            if let alarm = record.reminder {
+                                Text("通知時刻を経過　\(PrintDate.dated(alarm, year: true)) \(PrintDate.time(alarm))")
+                            }
+                        }
+                        .font(.seed(.footnote)).foregroundStyle(Paper.soft)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
+                }
+                .padding(.vertical, 12).frame(minHeight: 82)
+                .overlay(alignment: .bottom) { Paper.rule.frame(height: 1) }
+                .contentShape(Rectangle()).accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "calendar").font(.system(size: 40))
+            Text("期限や通知はありません").font(.seed(.headline, weight: .semibold))
+            Button("すべての写真を見る") { dismiss() }.frame(minHeight: 44)
+        }.frame(maxWidth: .infinity).padding(.top, 70)
+    }
+}
+
+private struct DeadlineSpread: View {
+    let record: CaptureRecord
+    let month: Date
+    @EnvironmentObject private var store: ArchiveStore
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private struct Event {
+        let date: Date
+        let symbol: String
+        let label: String
+        let title: String
+        var marked = false
+    }
+
+    private var events: [Event] {
+        var rows = [Event]()
+        if let alarm = record.reminder ?? record.notificationProposal {
+            let confirmed = store.scheduled.contains(record.id)
+            let label: String
+            if record.reminder == nil { label = "通知案・未予約" }
+            else if alarm <= .now { label = "通知時刻を経過" }
+            else if confirmed { label = "通知を予約済み" }
+            else { label = "予約未確認" }
+            rows.append(Event(date: alarm, symbol: "bell", label: "\(PrintDate.time(alarm))　\(label)",
+                              title: record.preparationTitle ?? "写真を確認する", marked: alarm > .now))
+        }
+        if let date = record.widgetDeadline, let due = record.deadlineCandidate {
+            rows.append(Event(date: date, symbol: "calendar", label: due.label + "候補",
+                              title: record.bringTitle ?? due.source))
+        }
+        return rows.sorted { $0.date < $1.date }
+    }
+
+    var body: some View {
+        let ref = record.deadlineReference
+        let rows = events
+        NavigationLink(value: ArchiveRoute.record(record.id, page: ref?.page.id)) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 15) {
+                    Text(record.title).font(.seed(18, relativeTo: .headline, weight: .bold))
+                    Spacer(minLength: 0)
+                    if let page = ref?.page ?? record.pages.first {
+                        PageThumbnail(page: page).frame(width: 54, height: 54)
+                            .photoCorners(angle: 6, border: 1).padding(.trailing, 5)
+                    }
+                }.padding(.bottom, 4)
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, event in
+                    row(event, previous: index > 0, next: index < rows.count - 1)
+                }
+                if record.widgetDeadline == nil, let ref {
+                    Text((record.reviewMessage ?? "写真で確認") + "　" + ref.date.source)
+                        .font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+                }
+            }
+            .multilineTextAlignment(.leading).padding(.top, 20)
+            .contentShape(Rectangle()).accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(_ event: Event, previous: Bool, next: Bool) -> some View {
+        let stacked = typeSize >= .xxLarge
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 9))
+        return layout {
+            if !stacked {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(String(ArchiveText.calendar.component(.day, from: event.date)))
+                        .font(.seed(53, relativeTo: .largeTitle, weight: .semibold)).tracking(-2)
+                    Text(PrintDate.weekday(event.date)).font(.seed(.callout, weight: .bold))
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: 76, alignment: .leading)
+            }
+            Image(systemName: event.symbol).font(.system(size: 21, weight: .medium))
+                .frame(width: 25, height: 40).background(Paper.page)
+                .frame(maxHeight: stacked ? nil : .infinity)
+                .background {
+                    if !stacked {
+                        VStack(spacing: 0) {
+                            (previous ? Paper.rule : Color.clear)
+                            (next ? Paper.rule : Color.clear)
+                        }.frame(width: 1)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 3) {
+                if stacked || PrintDate.month(month) != PrintDate.month(event.date) {
+                    Text(PrintDate.dated(event.date, year: true)).font(.seed(.subheadline, weight: .bold))
+                }
+                Text(event.label).font(.seed(14, relativeTo: .subheadline)).foregroundStyle(Paper.soft)
+                Text(event.title).font(.seed(.body, weight: .bold)).tracking(-0.55)
+                    .marked(event.marked ? Paper.highlight : .clear, height: 12, offset: -2)
+            }
+            .padding(.leading, stacked ? 0 : 4)
+            .padding(.vertical, 12)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 99, alignment: .leading)
+    }
+}

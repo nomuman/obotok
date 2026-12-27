@@ -22,7 +22,7 @@ extension Font {
         case .caption: size = 12
         default: size = 11
         }
-        return .custom("LINESeedJPApp_TTF-Regular", size: size, relativeTo: style).weight(weight)
+        return .seed(size, relativeTo: style, weight: weight)
     }
 }
 
@@ -105,6 +105,7 @@ struct HomeView: View {
     @State private var shooting = false
     @State private var recentPageID: UUID?
     @State private var familyPickerOpen = false
+    @State private var outgoing: FamilySelection?
     @State private var last: UUID?
     @State private var toast = UUID()
     @State private var importTarget: UUID?
@@ -121,7 +122,8 @@ struct HomeView: View {
                 if screen == .capture {
                     camera
                 } else {
-                    ArchiveView(initial: screen, addPage: addPage, capture: { show(.capture) }) {
+                    ArchiveView(initial: screen, addPage: addPage, capture: { show(.capture) },
+                                family: { present(.family) }) {
                         actions
                     }
                     .id(archiveID)
@@ -180,6 +182,10 @@ struct HomeView: View {
             .font(.seed(.body))
             .tint(Color("Ink"))
             .privacyCover()
+        }
+        .sharePreview($outgoing, store: family) {
+            familyPickerOpen = false
+            toast = UUID()
         }
         .fullScreenCover(isPresented: $scanning) {
             PaperScanner(store: store, destination: adding) { id in
@@ -290,12 +296,14 @@ struct HomeView: View {
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 if let page = recent.pages.first(where: { $0.id == recentPageID }) {
-                    let url = ArchiveStore.fileURL(for: page)
-                    FamilyShareButton(store: family, id: page.id, onPresentationChange: { isOpen in
-                        familyPickerOpen = isOpen
-                        if !isOpen { toast = UUID() }
-                    }, file: url, position: recent.pagePosition(page))
-                        .labelStyle(.iconOnly)
+                    Button {
+                        if let selection = FamilySelection(record: recent, page: page) {
+                            familyPickerOpen = true
+                            outgoing = selection
+                        }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up").iconTarget()
+                    }.accessibilityLabel("この写真を共有")
                 }
             }
             .font(.seed(.subheadline))
@@ -304,18 +312,7 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Spacer().frame(width: 54)
-            Spacer()
-            Button { present(.family) } label: {
-                Image(systemName: "person.2").frame(width: 46, height: 48)
-            }.accessibilityLabel("家族")
-            Menu {
-                actions
-            } label: {
-                Image(systemName: "ellipsis.circle").frame(width: 46, height: 48)
-            }.accessibilityLabel("取り込みと設定")
-        }.font(.system(size: 21)).padding(.horizontal, 12)
+        BrandBar(family: { present(.family) }) { actions }
     }
 
     private var importTitle: String { adding == nil ? "写真を取り込む" : "写真をページとして追加" }
@@ -333,8 +330,6 @@ struct HomeView: View {
         Button(importTitle, systemImage: "photo.on.rectangle", action: choosePhotos)
         if screen == .capture {
             Button("期限を見る", systemImage: "calendar") { show(.due) }
-        } else {
-            Button("家族", systemImage: "person.2") { present(.family) }
         }
         Button("設定", systemImage: "gearshape") { present(.preferences) }
     }
@@ -342,7 +337,7 @@ struct HomeView: View {
     private var shownThumbnail: CapturePage? {
         if let last, let recent = store.record(last),
            let page = recent.pages.first(where: { $0.id == recentPageID }) { return page }
-        return store.records.first?.pages.last
+        return nil
     }
 
     private var footer: some View {
@@ -355,7 +350,7 @@ struct HomeView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.75)))
                     } else {
-                        Image(systemName: "rectangle.stack").font(.system(size: 25)).frame(height: 44)
+                        Image(systemName: "square.grid.2x2").font(.system(size: 24, weight: .medium)).frame(height: 30)
                     }
                     Text("一覧")
                 }.frame(width: 72, height: 78).contentShape(Rectangle())
@@ -363,13 +358,13 @@ struct HomeView: View {
             Spacer()
             Button { show(.search) } label: {
                 VStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .medium)).frame(height: 44)
+                    Image(systemName: "magnifyingglass").font(.system(size: 24, weight: .medium)).frame(height: 30)
                     Text("探す")
                 }.frame(width: 72, height: 78).contentShape(Rectangle())
             }.accessibilityLabel("探す").accessibilityIdentifier("search")
         }
-        .font(.seed(.footnote)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 16).padding(.bottom, 18)
+        .font(.seed(.footnote, weight: .semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 40).padding(.bottom, 18)
     }
 
     private func updateWidget() {

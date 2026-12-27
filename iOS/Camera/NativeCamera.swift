@@ -238,7 +238,7 @@ private struct CameraPreview: UIViewRepresentable {
 private final class PreviewLink: ObservableObject { weak var view: Viewfinder? }
 
 extension Color {
-    static let shutter = Color(red: 1, green: 0.86, blue: 0.42)
+    static let shutter = Color(red: 1, green: 220 / 255, blue: 86 / 255)
 }
 
 struct NativeCamera<Accessory: View>: View {
@@ -266,33 +266,42 @@ struct NativeCamera<Accessory: View>: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.045, green: 0.063, blue: 0.06).ignoresSafeArea()
-            CameraPreview(engine: engine, enabled: canShoot, take: take, linked: { preview.view = $0 })
-                .aspectRatio(3.0 / 4, contentMode: .fit)
-                .accessibilityHidden(true)
-                .padding(.top, 56).padding(.bottom, 128)
+            Color(red: 9 / 255, green: 40 / 255, blue: 37 / 255).ignoresSafeArea()
             VStack(spacing: 0) {
-                if engine.state == .live {
-                    if engine.hasTorch {
-                        HStack {
-                            Button { engine.toggleTorch() } label: {
-                                Image(systemName: engine.light ? "flashlight.on.fill" : "flashlight.off.fill")
-                                    .foregroundStyle(engine.light ? accent : .white).frame(width: 48, height: 48)
+                ZStack {
+                    CameraPreview(engine: engine, enabled: canShoot, take: take, linked: { preview.view = $0 })
+                        .aspectRatio(3.0 / 4, contentMode: .fit)
+                        .accessibilityHidden(true)
+                        .overlay { guides.padding(12) }
+                        .overlay(alignment: .topLeading) {
+                            if engine.hasTorch && engine.state == .live {
+                                Button { engine.toggleTorch() } label: {
+                                    Image(systemName: engine.light ? "flashlight.on.fill" : "flashlight.off.fill")
+                                        .font(.system(size: 20)).foregroundStyle(engine.light ? accent : .white)
+                                        .frame(width: 46, height: 46).background(.black.opacity(0.62), in: Circle())
+                                }
+                                .padding(24)
+                                .accessibilityLabel(engine.light ? "ライトを消す" : "ライトをつける")
                             }
-                            .accessibilityLabel(engine.light ? "ライトを消す" : "ライトをつける")
-                            Spacer()
-                        }.padding(.leading, 10)
+                        }
+                        .opacity(engine.state == .live ? 1 : 0)
+                        .allowsHitTesting(engine.state == .live)
+                    if engine.state != .live {
+                        ViewThatFits(in: .vertical) {
+                            status.fixedSize(horizontal: false, vertical: true)
+                            ScrollView { status.frame(maxWidth: .infinity) }
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(red: 7 / 255, green: 30 / 255, blue: 28 / 255))
+                        .overlay { guides }
+                        .padding(.horizontal, 24)
                     }
-                    Spacer(minLength: 0)
-                } else {
-                    ViewThatFits(in: .vertical) {
-                        status
-                        ScrollView { status.frame(maxWidth: .infinity) }
-                    }
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.top, 56).padding(.bottom, 12)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                #if OBOTOK_APP
+                .padding(.top, engine.state == .live ? 56 : 86)
+                #endif
                 VStack(spacing: 8) {
                     accessory
                     if !note.isEmpty {
@@ -302,18 +311,19 @@ struct NativeCamera<Accessory: View>: View {
                             .accessibilityAddTraits(.updatesFrequently)
                     }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 8)
-                .frame(minHeight: 64, alignment: .bottom)
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .frame(minHeight: 58, alignment: .bottom)
                 Button { take(preview.view?.rotation?.videoRotationAngleForHorizonLevelCapture ?? 90) } label: {
                     ZStack {
-                        Circle().stroke(.white, lineWidth: 3)
-                        Circle().fill(canShoot ? accent : Color.gray).padding(busy ? 13 : 6)
+                        Circle().stroke(canShoot ? .white : Color(red: 0.59, green: 0.66, blue: 0.62), lineWidth: 2)
+                        Circle().fill(canShoot ? accent : Color(red: 0.41, green: 0.49, blue: 0.46))
+                            .padding(busy ? 13 : 4.5)
                         if busy { ProgressView().tint(.black) }
-                    }.frame(width: 78, height: 78).contentShape(Circle())
+                    }.frame(width: 65, height: 65).contentShape(Circle())
                 }
                 .accessibilityLabel("撮る").accessibilityIdentifier("capture")
                 .disabled(!canShoot)
-                .padding(.bottom, 18)
+                .padding(.bottom, 24)
             }
         }
         .foregroundStyle(.white)
@@ -331,6 +341,20 @@ struct NativeCamera<Accessory: View>: View {
         } message: { Text("写真は一時的に保持しています。空き容量とロック解除を確認し、アプリを閉じる前に再試行してください。") }
     }
 
+    private var guides: some View {
+        GeometryReader { geometry in
+            Path { path in
+                for x in [CGFloat(1.5), geometry.size.width - 1.5] {
+                    for y in [CGFloat(1.5), geometry.size.height - 1.5] {
+                        path.move(to: CGPoint(x: x, y: y + (y < 2 ? 28 : -28)))
+                        path.addLine(to: CGPoint(x: x, y: y))
+                        path.addLine(to: CGPoint(x: x + (x < 2 ? 28 : -28), y: y))
+                    }
+                }
+            }.stroke(accent, lineWidth: 3)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     @ViewBuilder private var status: some View {
         switch engine.state {
         case .starting: ProgressView().tint(.white)
@@ -340,12 +364,13 @@ struct NativeCamera<Accessory: View>: View {
                 if typeSize.isAccessibilitySize {
                     importButton
                 } else {
-                    Image(systemName: "camera.viewfinder").font(.system(size: 42)).accessibilityHidden(true)
+                    PhotoStack().frame(width: 102, height: 112).padding(.top, 12).padding(.bottom, 22)
                 }
                 cameraIssue
                 if !typeSize.isAccessibilitySize { importButton }
             }
             .multilineTextAlignment(.center)
+            .font(.custom("LINESeedJPApp_TTF-Regular", size: 15, relativeTo: .subheadline))
         }
     }
 
@@ -362,7 +387,7 @@ struct NativeCamera<Accessory: View>: View {
         } else {
             #if targetEnvironment(simulator) && OBOTOK_APP
             Text(typeSize.isAccessibilitySize ? "撮影できません" : "シミュレータでは撮影できません")
-                .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color(red: 0.78, green: 0.87, blue: 0.84))
             #else
             Text("カメラを使えません")
             Button { engine.setActive(live) } label: {
@@ -380,9 +405,13 @@ struct NativeCamera<Accessory: View>: View {
                     Text(photoImport.title)
                     Text("写真を選ぶ")
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .frame(minHeight: 48)
-                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 24))
+                #if OBOTOK_APP
+                .font(.custom("LINESeedJPApp_TTF-Bold", size: 17, relativeTo: .body))
+                #endif
+                .foregroundStyle(Color(red: 0.08, green: 0.24, blue: 0.20))
+                .padding(.horizontal, 22).padding(.vertical, 10)
+                .frame(minHeight: 58)
+                .background(accent, in: RoundedRectangle(cornerRadius: 13))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -451,5 +480,42 @@ struct NativeCamera<Accessory: View>: View {
                 retry = true
             }
         }
+    }
+}
+
+private struct PhotoStack: View {
+    var body: some View {
+        let paper = Color(red: 1, green: 0.99, blue: 0.95)
+        let ink = Color(red: 0.08, green: 0.24, blue: 0.20)
+        ZStack {
+            paper.rotationEffect(.degrees(23))
+            Color.shutter.rotationEffect(.degrees(11))
+            Canvas { context, _ in
+                context.fill(Path(CGRect(x: 0, y: 0, width: 102, height: 112)), with: .color(paper))
+                context.fill(Path(CGRect(x: 6, y: 6, width: 90, height: 84)),
+                             with: .color(Color(red: 0.75, green: 0.86, blue: 0.83)))
+                context.fill(Path(ellipseIn: CGRect(x: 50, y: 16, width: 30, height: 30)), with: .color(.shutter))
+                let distant = Path { path in
+                    path.move(to: CGPoint(x: 6, y: 81))
+                    path.addLine(to: CGPoint(x: 53, y: 53))
+                    path.addQuadCurve(to: CGPoint(x: 76, y: 52), control: CGPoint(x: 66, y: 47))
+                    path.addLine(to: CGPoint(x: 96, y: 58))
+                    path.addLine(to: CGPoint(x: 96, y: 90))
+                    path.addLine(to: CGPoint(x: 6, y: 90))
+                }
+                context.fill(distant, with: .color(Color(red: 0.40, green: 0.61, blue: 0.51)))
+                let hill = Path { path in
+                    path.move(to: CGPoint(x: 6, y: 59))
+                    path.addQuadCurve(to: CGPoint(x: 47, y: 65), control: CGPoint(x: 25, y: 45))
+                    path.addQuadCurve(to: CGPoint(x: 96, y: 71), control: CGPoint(x: 69, y: 85))
+                    path.addLine(to: CGPoint(x: 96, y: 90))
+                    path.addLine(to: CGPoint(x: 6, y: 90))
+                }
+                context.fill(hill, with: .color(ink))
+                context.fill(Path(CGRect(x: 14, y: 100, width: 26, height: 2.8)), with: .color(ink))
+            }
+        }
+        .rotationEffect(.degrees(-6)).shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+        .accessibilityHidden(true)
     }
 }

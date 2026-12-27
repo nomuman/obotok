@@ -14,11 +14,35 @@ final class ReminderProbe: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
         app.activate()
         XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["戻る"].tap()
         app.buttons["撮る"].tap()
         XCTAssertTrue(app.buttons["capture"].waitForExistence(timeout: 5))
         app.buttons["archive"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.terminate()
+    }
+
+    @MainActor
+    func testSearchAndCancelShare() {
+        continueAfterFailure = false
+        let app = launch(entry: "search")
+        let query = app.textFields["searchQuery"]
+        XCTAssertTrue(query.waitForExistence(timeout: 15))
+        query.tap()
+        query.typeText("2026")
+        let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 10))
+        match.tap()
+        let share = app.buttons["この写真を共有"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10))
+        if !share.isHittable { app.swipeUp() }
+        share.tap()
+        XCTAssertTrue(app.buttons["ほかのアプリで送る"].waitForExistence(timeout: 15))
+        app.buttons["送らずに戻る"].tap()
+        XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 10))
+        app.buttons["戻る"].tap()
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        XCTAssertEqual(query.value as? String, "2026")
         app.terminate()
     }
 
@@ -52,7 +76,7 @@ final class ReminderProbe: XCTestCase {
         let fixture = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "通知から開くテスト")).firstMatch
         XCTAssertTrue(fixture.waitForExistence(timeout: 30), "The due list did not load the reminder fixture")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                   "通知から開くテスト", "通知　")).firstMatch
+                                                   "通知から開くテスト", "通知を予約済み")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "The test reminder was never scheduled")
         XCUIDevice.shared.press(.home)
         let banner = system.descendants(matching: .any).matching(

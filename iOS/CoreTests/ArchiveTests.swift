@@ -22,6 +22,89 @@ final class ArchiveTests: XCTestCase {
         return CaptureRecord(id: id, createdAt: now, pages: [page])
     }
 
+    func testFeaturedRecordUsesOneCurrentPageWithoutLosingUncertainRecords() {
+        let plain = sample("卓上送風機\nFN-5028K")
+        let later = sample("提出期限 2027年1月20日")
+        let earlier = sample("冬の工作\n持参日 2027年1月8日\n牛乳パックを洗って乾かす")
+        var pinned = sample("ピン留め")
+        pinned.isPinned = true
+        let uncertain = sample("持参日\n2027年1月5日")
+        let records = [plain, later, earlier, uncertain]
+        XCTAssertNil(CaptureRecord.featured(in: [], now: now, calendar: calendar))
+        XCTAssertEqual(CaptureRecord.featured(in: [plain], now: now, calendar: calendar)?.id, plain.id)
+        XCTAssertEqual(CaptureRecord.featured(in: records, now: now, calendar: calendar)?.id, earlier.id)
+        XCTAssertEqual(CaptureRecord.featured(in: records + [pinned], now: now, calendar: calendar)?.id, pinned.id)
+        pinned.isCompleted = true
+        XCTAssertEqual(CaptureRecord.featured(in: [pinned] + records, now: now, calendar: calendar)?.id, earlier.id)
+        XCTAssertEqual(DeadlineList(records, now: now, calendar: calendar).review.map(\.id), [uncertain.id])
+        XCTAssertEqual(earlier.preparationLine, "牛乳パックを洗って乾かす")
+        XCTAssertEqual(earlier.bringTitle, "牛乳パックを持っていく")
+        XCTAssertNil(earlier.reminder)
+    }
+
+    func testPreparationDoesNotOverrideExceptionsOrReadAnUnrelatedPage() {
+        for title in ["持参日 2027年1月8日 延期", "持参日 1月8日", "持参日 2027年1月8日\n実施日 2027年1月9日"] {
+            let item = sample(title + "\n牛乳パックを洗って乾かす")
+            XCTAssertNil(item.preparationLine)
+            XCTAssertNil(item.notificationProposal)
+            XCTAssertNil(item.bringTitle)
+        }
+        let cancelled = sample("持参日 2027年1月8日\n牛乳パックを洗って乾かす必要はありません。持参は不要です。")
+        XCTAssertNil(cancelled.bringTitle)
+        var record = sample("持参日 2027年1月8日")
+        record.pages.append(sample("牛乳パックを洗って乾かす").pages[0])
+        XCTAssertNil(record.preparationLine)
+        XCTAssertNil(record.bringTitle)
+        record.isCompleted = true
+        XCTAssertNil(record.preparationTitle)
+        XCTAssertNil(record.nextEvent(after: now, calendar: calendar))
+    }
+
+    func testNumberHighlightKeepsTheCorrectPageAndNearbyLabel() throws {
+        var record = sample("取扱説明書")
+        var page = sample("型番\nFN-5028K\n製造番号").pages[0]
+        let label = CGRect(x: 0.1, y: 0.29, width: 0.07, height: 0.05)
+        let model = CGRect(x: 0.5, y: 0.30, width: 0.19, height: 0.05)
+        let digits = CGRect(x: 0.56, y: 0.30, width: 0.1, height: 0.05)
+        page.regions = [.init(bounds: label), .init(bounds: model, numbers: [.init(start: 3, length: 4, bounds: digits)]),
+                        .init(bounds: CGRect(x: 0.1, y: 0.51, width: 0.5, height: 0.05))]
+        record.pages.append(page)
+        let query = "５０２８"
+        let match = try XCTUnwrap(record.matchingPage(for: query))
+        XCTAssertEqual(record.pagePosition(match.page), "2枚中2枚目")
+        let line = try XCTUnwrap(match.line)
+        let found = try XCTUnwrap(match.page.location(of: line, query: query))
+        XCTAssertEqual(found.mark.minX, digits.minX, accuracy: 0.001)
+        XCTAssertEqual(found.mark.width, digits.width, accuracy: 0.001)
+        XCTAssertEqual(found.row.minX, label.minX, accuracy: 0.001)
+        XCTAssertEqual(found.row.maxY, model.maxY, accuracy: 0.001)
+        XCTAssertNil(record.pages[0].location(of: line, query: query))
+        XCTAssertNil(page.location(of: "別の行", query: query))
+        page.regions = []
+        XCTAssertNil(page.location(of: line, query: query))
+    }
+
+    func testRegionsRoundTripAndOlderPagesRemainSearchable() async throws {
+        let root = temporaryDirectory()
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let (_, state) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let page = state.records[0].pages[0]
+        var scan = reading("FN-5028K")
+        scan.regions = [.init(bounds: CGRect(x: 0.22, y: 0.41, width: 0.31, height: 0.15))]
+        _ = try await disk.finish(page, reading: scan, now: now)
+        let reloaded = try await ArchiveDisk(root: root).load()
+        let saved = try XCTUnwrap(reloaded.records.first?.pages.first)
+        XCTAssertEqual(saved.regions, scan.regions)
+        var prior = saved
+        prior.regions = nil
+        let data = try JSONEncoder().encode(prior)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("regions"))
+        let legacy = try JSONDecoder().decode(CapturePage.self, from: data)
+        XCTAssertEqual(legacy.matchingLine("5028"), "FN-5028K")
+        XCTAssertNil(legacy.location(of: "FN-5028K", query: "5028"))
+    }
+
     func testClassifiesSchoolNoticesFromRecognizedText() {
         for text in ["遠足のお知らせ", "みどり学園　夏の行事予定\n保護者の皆さまへ", "さくら保育園\n３月の園だより"] {
             XCTAssertEqual(sample(text).category.label, "学校・園", text)

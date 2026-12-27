@@ -27,6 +27,7 @@ struct CapturePage: Identifiable, Codable, Equatable, Sendable {
     var dates: [DateCandidate] = []
     var pending = true
     var failed = false
+    var regions: [TextRegion]?
 }
 
 enum Preparation: String, Codable, Sendable {
@@ -248,16 +249,13 @@ struct DeadlineList {
     let past: [CaptureRecord]
 
     init(_ records: [CaptureRecord], now: Date, calendar: Calendar) {
-        let today = calendar.startOfDay(for: now)
         var upcoming = [(date: Date, record: CaptureRecord)]()
         var review = [CaptureRecord]()
         var past = [(date: Date, record: CaptureRecord)]()
         for record in records where !record.isCompleted {
             let deadline = record.widgetDeadline.map { calendar.startOfDay(for: $0) }
             let alarm = record.reminder
-            let nextDay = deadline.flatMap { $0 >= today ? $0 : nil }
-            let nextAlarm = alarm.flatMap { $0 > now ? $0 : nil }
-            if let next = [nextDay, nextAlarm].compactMap({ $0 }).min() {
+            if let next = record.nextEvent(after: now, calendar: calendar) {
                 upcoming.append((next, record))
             } else if deadline == nil && record.deadlineReference != nil {
                 review.append(record)
