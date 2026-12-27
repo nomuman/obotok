@@ -178,7 +178,7 @@ struct HomeView: View {
         .animation(.easeOut(duration: 0.18), value: screen == nil)
     }
 
-    var body: some View {
+    private var layeredContent: some View {
         ZStack {
             mainContent
             if importing {
@@ -196,6 +196,10 @@ struct HomeView: View {
                 Color.black.ignoresSafeArea().accessibilityHidden(true)
             }
         }
+    }
+
+    private var observedContent: some View {
+        layeredContent
         .sensoryFeedback(.error, trigger: error != nil) { _, showing in showing }
         .modifier(SoundScene(browsing: allowsMusic))
         .onReceive(store.confirmations) { confirmation in
@@ -229,6 +233,10 @@ struct HomeView: View {
         .task(id: scene == .active && cameraVisible) {
             if scene == .active && cameraVisible && albums.enabled { await albums.refresh() }
         }
+    }
+
+    private var presentedContent: some View {
+        observedContent
         .sheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
@@ -272,6 +280,10 @@ struct HomeView: View {
         }
         .photosPicker(isPresented: $picker, selection: $imports, maxSelectionCount: 10,
                       selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
+    }
+
+    var body: some View {
+        presentedContent
         .onChange(of: imports) { _, batch in
             guard !batch.isEmpty else { return }
             imports = []
