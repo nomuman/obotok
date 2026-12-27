@@ -5,6 +5,39 @@
 	};
 	objectVersion = 56;
 	objects = {
+		375BCD2A6C316B57E5EC0643 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = AppSound.swift;
+			path = "App/AppSound.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		55FFEB0E206865A94B11F2A0 = {
+			isa = PBXBuildFile;
+			fileRef = 375BCD2A6C316B57E5EC0643;
+		};
+		5289626C09883CA5C505C611 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SoundMix.swift;
+			path = "Core/Logic/SoundMix.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		F4C6A49E4EE365804D591298 = {
+			isa = PBXBuildFile;
+			fileRef = 5289626C09883CA5C505C611;
+		};
+		108FE979DACB784C8DC162DC = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			name = Sounds;
+			path = "Resources/Sounds";
+			sourceTree = SOURCE_ROOT;
+		};
+		7E86443DA4DC8EBC0B5B28ED = {
+			isa = PBXBuildFile;
+			fileRef = 108FE979DACB784C8DC162DC;
+		};
 		19FE0EC6B882AD7D07743ADE = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -456,6 +489,7 @@
 			isa = PBXGroup;
 			name = App;
 			children = (
+				375BCD2A6C316B57E5EC0643,
 				19FE0EC6B882AD7D07743ADE,
 				A7D5B53320B26E1679AE5D56,
 				C6EFB218DE623A359A4ED271,
@@ -496,6 +530,7 @@
 			isa = PBXGroup;
 			name = Core;
 			children = (
+				5289626C09883CA5C505C611,
 				B6062DC55B523259F2A559F2,
 				A6198192C2C19EDEA001411D,
 				DE840FA0BE187EC71E5D9988,
@@ -536,6 +571,7 @@
 			isa = PBXGroup;
 			name = Resources;
 			children = (
+				108FE979DACB784C8DC162DC,
 				D8143794253822D6730248C0,
 				2399C39F2071E6429DD599F1,
 				B21D00C847E85A0000B01D01,
@@ -763,6 +799,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F4C6A49E4EE365804D591298,
+				55FFEB0E206865A94B11F2A0,
 				817B4ADB8E5A7FB4C4BC5277,
 				70E2A9D4AF84AC2DBD24591A,
 				B8DB0768768CB69192C0AD9D,
@@ -838,6 +876,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7E86443DA4DC8EBC0B5B28ED,
 				4230ACB861C34F233E93CA7F,
 				B21D00C847E85A0000B01D02,
 				D359E5572C37931697A6AC4F,
@@ -1343,7 +1382,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				MARKETING_VERSION = 1.0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
@@ -1369,7 +1408,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				MARKETING_VERSION = 1.0;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_TESTABILITY = NO;

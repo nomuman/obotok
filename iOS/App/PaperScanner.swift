@@ -4,6 +4,7 @@ import VisionKit
 /// The default shutter stays single-tap. The optional scanner supplies cropped,
 /// ordered pages. Keep the scan alive until the last page is safely stored.
 struct PaperScanner: View {
+    @EnvironmentObject private var sound: AppSound
     let store: ArchiveStore
     let destination: UUID?
     let finish: (UUID?) -> Void
@@ -58,6 +59,7 @@ struct PaperScanner: View {
                 target = try await store.capture(page, addingTo: target)
                 saved += 1
             }
+            sound.play(.saved)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: "\(saved)ページを保存しました")
             finish(target)

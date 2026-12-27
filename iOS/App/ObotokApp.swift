@@ -30,6 +30,7 @@ extension Font {
 @main
 struct ObotokApp: App {
     @UIApplicationDelegateAdaptor(FamilyAppDelegate.self) private var delegate
+    @StateObject private var sound = AppSound()
     @StateObject private var store = ArchiveStore()
     @StateObject private var plus = PlusStore()
 
@@ -53,6 +54,7 @@ struct ObotokApp: App {
     var body: some Scene {
         WindowGroup {
             HomeView()
+                .environmentObject(sound)
                 .environmentObject(store)
                 .environmentObject(plus)
                 #if !OBOTOK_PURCHASE_TESTS
@@ -97,6 +99,7 @@ private enum HomeSheet: String, Identifiable {
 }
 
 struct HomeView: View {
+    @EnvironmentObject private var sound: AppSound
     @EnvironmentObject private var store: ArchiveStore
     @AppStorage("welcomeComplete") private var welcomeComplete = false
     @AppStorage("deferredCamera") private var deferredCamera = false
@@ -194,6 +197,14 @@ struct HomeView: View {
             }
         }
         .sensoryFeedback(.error, trigger: error != nil) { _, showing in showing }
+        .modifier(SoundScene(browsing: allowsMusic))
+        .onReceive(store.confirmations) { confirmation in
+            switch confirmation {
+            case .pinned: sound.play(.pinned)
+            case .completed: sound.play(.completed)
+            case .restored: sound.play(.saved)
+            }
+        }
         .onChange(of: scene) { _, phase in
             if phase == .background { loadFailed = false }
             #if !OBOTOK_PURCHASE_TESTS
@@ -223,7 +234,11 @@ struct HomeView: View {
                 switch sheet {
                 case .family:
                     NavigationStack {
-                        AlbumsView(importPhoto: { try await store.capture($0) }, open: show)
+                        AlbumsView(importPhoto: { data in
+                            let id = try await store.capture(data)
+                            sound.play(.saved)
+                            return id
+                        }, open: show)
                     }.id(albums.version)
                 case .preferences: SettingsView()
                 }
@@ -306,6 +321,10 @@ struct HomeView: View {
                 _ = try await store.capture(data, sourceID: id, capturedAt: date)
             }, onFailure: { error = $0 })
         }
+    }
+
+    private var allowsMusic: Bool {
+        !picker && !scanning && (sheet == .preferences || (store.ready && screen != nil && !cameraVisible))
     }
 
     private var cameraAvailable: Bool {
@@ -506,6 +525,7 @@ struct HomeView: View {
         let source = shotID
         let destination = shotTarget
         let id = try await store.capture(data, addingTo: destination, sourceID: source)
+        sound.play(.saved)
         recentPageID = source
         shotTarget = nil
         adding = nil
@@ -540,7 +560,9 @@ struct HomeView: View {
             error = "取り込みを止めました。\(batch.count)枚のうち\(saved)枚を保存しました。"
         } else if !failed.isEmpty {
             error = "\(failed.joined(separator: "、"))枚目を取り込めませんでした。保存済みは\(saved)枚です。元の写真は残っています。"
-        } else if deferredEntry == nil {
+        } else {
+            sound.play(.saved)
+            guard deferredEntry == nil else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             if let target, cameraOrigin == .record(target) { closeCamera() }
             else { show(target.map { .detail($0, page: addedPage) } ?? .archive) }

@@ -170,6 +170,7 @@ extension Destination {
 }
 
 struct ArchiveView<Actions: View>: View {
+    @EnvironmentObject private var sound: AppSound
     @State var path: [ArchiveRoute]
     let cameraPresented: Bool
     let addPage: (UUID) -> Void
@@ -228,6 +229,9 @@ struct ArchiveView<Actions: View>: View {
                     }
                 }
             }
+        }
+        .onChange(of: path) { previous, next in
+            if next.count > previous.count, case .record = next.last { sound.play(.page) }
         }
     }
 
@@ -505,6 +509,7 @@ struct SettingsView: View {
                         PaperLabel(title: "Obotok Plus", icon: .pocketPlus, size: 32)
                     }
                 } footer: { Text("PDF・テキスト書き出しと購入の復元") }
+                SoundSettings()
                 Section("保存と復元") {
                     RestoreButton()
                     Text("写真はこの端末のObotokに保存します。端末のバックアップには含まれず、アプリの削除で消えます。")

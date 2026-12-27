@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct DetailView: View {
+    @EnvironmentObject private var sound: AppSound
     let id: UUID
     let query: String
     let showDeadlines: () -> Void
@@ -221,6 +222,7 @@ struct DetailView: View {
     }
 
     private func selectPage(_ page: CapturePage) {
+        sound.play(.page)
         UISelectionFeedbackGenerator().selectionChanged()
         withAnimation(.easeOut(duration: 0.16)) { selected = page.id }
     }

@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 app="${1:?Pass the path to a simulator build of Obotok.app}"
 output="${2:?Pass an empty screenshot output directory}"
+xcrun --sdk macosx swift iOS/Tests/check-sounds.swift "$app"
 mkdir -p "$output"
 runtime=$(xcrun simctl list runtimes -j | python3 -c 'import sys,json
 rows=[r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].split(".")[-1].startswith("iOS-") and int(r["version"].split(".")[0])>=18]

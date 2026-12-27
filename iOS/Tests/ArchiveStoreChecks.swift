@@ -17,6 +17,9 @@ final class ArchiveStoreChecks: XCTestCase {
         }
         let store = ArchiveStore(disk: disk)
         await store.start()
+        var confirmations = [ArchiveStore.Confirmation]()
+        let observer = store.confirmations.sink { confirmations.append($0) }
+        defer { observer.cancel() }
         let folder = root.appendingPathComponent(unavailable.uuidString)
         let held = root.appendingPathComponent("held")
         try FileManager.default.moveItem(at: folder, to: held)
@@ -26,6 +29,7 @@ final class ArchiveStoreChecks: XCTestCase {
         XCTAssertEqual(store.search("書斎").first?.isCompleted, true)
         XCTAssertEqual(store.record(other)?.isPinned, true)
         await store.finishEdits()
+        XCTAssertEqual(confirmations, [.pinned])
         XCTAssertNotNil(store.errorMessage)
         XCTAssertTrue(store.search("書斎").isEmpty)
         XCTAssertEqual(store.record(unavailable)?.isCompleted, false)
@@ -75,6 +79,9 @@ final class ArchiveStoreChecks: XCTestCase {
         _ = try await disk.finish(page, reading: PageReading(text: "型番 AB-100", tags: [], dates: []))
         let store = ArchiveStore(disk: disk)
         await store.start()
+        var confirmations = [ArchiveStore.Confirmation]()
+        let observer = store.confirmations.sink { confirmations.append($0) }
+        defer { observer.cancel() }
 
         store.togglePin(id)
         XCTAssertEqual(store.record(id)?.isPinned, true)
@@ -91,7 +98,9 @@ final class ArchiveStoreChecks: XCTestCase {
         XCTAssertTrue(store.search("冬の準備").isEmpty)
         XCTAssertEqual(store.search("寝室", filter: .category(.object)).map(\.id), [id])
 
+        XCTAssertTrue(confirmations.isEmpty)
         await store.finishEdits()
+        XCTAssertEqual(confirmations, [.completed])
         let reopened = try await ArchiveDisk(root: root).load()
         XCTAssertEqual(reopened.records, store.records)
         XCTAssertEqual(reopened.records.first?.alias, "寝室")

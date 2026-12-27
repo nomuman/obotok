@@ -18,6 +18,8 @@ enum ReminderIssue {
 
 @MainActor
 final class ArchiveStore: ObservableObject {
+    enum Confirmation { case pinned, completed, restored }
+    let confirmations = PassthroughSubject<Confirmation, Never>()
     @Published private(set) var records: [CaptureRecord] = []
     @Published private(set) var autoReminders = false
     @Published private(set) var ready = false
@@ -75,6 +77,7 @@ final class ArchiveStore: ObservableObject {
         }
         let (_, state) = try await disk.restore(photos, at: .now)
         apply(state)
+        confirmations.send(.restored)
     }
 
     func record(_ id: UUID) -> CaptureRecord? { records.first { $0.id == id } }
@@ -160,6 +163,11 @@ final class ArchiveStore: ObservableObject {
                 let state = try await disk.change(next.id, .edit(next.edit))
                 pending.removeFirst()
                 apply(state)
+                switch next.edit {
+                case .pinned(true) where record(next.id)?.isPinned == true: confirmations.send(.pinned)
+                case .completed(true) where record(next.id)?.isCompleted == true: confirmations.send(.completed)
+                default: break
+                }
             } catch {
                 pending.removeFirst()
                 publishRecords()
