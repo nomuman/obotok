@@ -68,8 +68,9 @@ def collect(phone, bundle, record, output):
             subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", phone, bundle,
                             "-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"],
                            env=env, check=True)
-            for attempt in range(6):
-                time.sleep(8 if attempt == 0 else 4)
+            started = time.monotonic()
+            time.sleep(8)
+            while time.monotonic() - started < 90:
                 subprocess.run(["xcrun", "simctl", "io", phone, "screenshot", str(frame)], check=True)
                 subprocess.run(["sips", "-z", "1024", "472", "-s", "format", "bmp", str(frame),
                                 "--out", str(sample)], stdout=subprocess.DEVNULL, check=True)
@@ -87,7 +88,9 @@ def collect(phone, bundle, record, output):
                         archive = pixels
                     images[key] = view
                     break
-                print(f"Waiting for {view} to finish rendering", flush=True)
+                elapsed = time.monotonic() - started
+                print(f"Waiting for {view} to finish rendering ({elapsed:.1f}s)", flush=True)
+                time.sleep(4)
             else:
                 if view == "home":
                     raise RuntimeError("Normal launch with a saved document did not match the archive")

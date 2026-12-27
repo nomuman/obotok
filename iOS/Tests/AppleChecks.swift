@@ -15,7 +15,14 @@ struct AppleChecks {
         precondition(next == firstName + "（2）")
         precondition(AlbumName.suggest(existing: [firstName, next], now: now) == firstName + "（3）")
         precondition(AlbumName.valid("わが家") && !AlbumName.valid("  ") && !AlbumName.valid(String(repeating: "旅", count: 41)))
+        let zone = "ObotokFamily-ABCD"
+        precondition(AlbumName.display(title: nil, hasShare: false, zoneName: zone) == "共有終了・ABCD")
+        for title: String? in [nil, "", "　 \n"] {
+            precondition(AlbumName.display(title: title, hasShare: true, zoneName: zone) == "共有アルバム・ABCD")
+        }
+        precondition(AlbumName.display(title: "家族の写真", hasShare: true, zoneName: zone) == "家族の写真")
         try await checkSquarePhotos()
+        try await BackupChecks.run()
         let sources = ["school", "food"].map { URL(fileURLWithPath: "webptest/fixtures/" + $0 + ".jpg") }
         let expected = try sources.map { try Data(contentsOf: $0) }
         let first = try await SealedBackup.create(from: sources)

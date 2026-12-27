@@ -1,8 +1,100 @@
 import UIKit
+import UserNotifications
 import XCTest
 @testable import Obotok
 
 final class ArchiveStoreChecks: XCTestCase {
+    @MainActor
+    private func makeStore(at root: URL, center: TestReminderCenter) async throws -> (ArchiveStore, UUID) {
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let (id, snapshot) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: .now)
+        let page = try XCTUnwrap(snapshot.records.first?.pages.first)
+        _ = try await disk.finish(page, reading: PageReading(text: "テスト", tags: [], dates: []))
+        let store = ArchiveStore(disk: disk, center: center)
+        await store.start()
+        return (store, id)
+    }
+
+    @MainActor
+    func testNewerReminderWinsWhileWaitingForPermission() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let center = TestReminderCenter()
+        let (store, id) = try await makeStore(at: root, center: center)
+        let earlier = Date.now.addingTimeInterval(3600)
+        let replacement = earlier.addingTimeInterval(600)
+        center.beforeAuthorization = { await store.setReminder(replacement, for: id) }
+        await store.setReminder(earlier, for: id)
+        XCTAssertEqual(store.record(id)?.reminder, replacement)
+        let reopened = try await ArchiveDisk(root: root).load()
+        XCTAssertEqual(reopened.records.first?.reminder, replacement)
+        XCTAssertNil(store.errorMessage)
+    }
+
+    @MainActor
+    func testCancellationAndCompletionSupersedePendingPermission() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let center = TestReminderCenter()
+        let (store, id) = try await makeStore(at: root, center: center)
+        let date = Date.now.addingTimeInterval(3600)
+        await store.setReminder(date, for: id)
+        center.beforeAuthorization = { await store.setReminder(nil, for: id) }
+        await store.setReminder(date.addingTimeInterval(60), for: id)
+        XCTAssertNil(store.record(id)?.reminder)
+        XCTAssertFalse(store.scheduled.contains(id))
+
+        center.beforeAuthorization = { store.toggleCompleted(id) }
+        await store.setReminder(date, for: id)
+        await store.finishEdits()
+        XCTAssertNil(store.record(id)?.reminder)
+        XCTAssertEqual(store.record(id)?.isCompleted, true)
+        XCTAssertFalse(store.scheduled.contains(id))
+        XCTAssertNil(store.errorMessage)
+        let reopened = try await ArchiveDisk(root: root).load()
+        XCTAssertEqual(reopened.records, store.records)
+    }
+
+    @MainActor
+    func testDeletingWhileWaitingForPermissionDropsObsoleteResult() async throws {
+        for granted in [true, false] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let center = TestReminderCenter()
+            let (store, id) = try await makeStore(at: root, center: center)
+            center.granted = granted
+            center.beforeAuthorization = { await store.delete(id) }
+            await store.setReminder(Date.now.addingTimeInterval(3600), for: id)
+            XCTAssertNil(store.errorMessage)
+            XCTAssertNil(store.record(id))
+            XCTAssertTrue(center.requests.isEmpty)
+            XCTAssertTrue(store.scheduled.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testDeletionWhileAddingCancelsEvenBeforeNewRequestIsVisible() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let center = TestReminderCenter()
+        let (store, id) = try await makeStore(at: root, center: center)
+        let key = "obotok." + id.uuidString
+        center.delivered = [key, "unrelated"]
+        let checked = expectation(description: "The scheduler reconciles after a delayed add")
+        center.beforeAdd = {
+            await store.delete(id)
+            center.staleRead = { checked.fulfill() }
+        }
+        await store.setReminder(Date.now.addingTimeInterval(3600), for: id)
+        await fulfillment(of: [checked], timeout: 5)
+        XCTAssertNil(store.errorMessage)
+        XCTAssertNil(store.record(id))
+        XCTAssertNil(center.requests[key])
+        XCTAssertEqual(center.delivered, ["unrelated"])
+        XCTAssertFalse(store.scheduled.contains(id))
+    }
+
     @MainActor
     func testPagePreviewsRespectSizeAndDeletion() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -16,7 +108,7 @@ final class ArchiveStoreChecks: XCTestCase {
         let (id, state) = try await disk.insert(image, format: "png", addingTo: nil, sourceID: nil, at: .now)
         let page = try XCTUnwrap(state.records.first?.pages.first)
         _ = try await disk.finish(page, reading: PageReading(text: "", tags: [], dates: []))
-        let store = ArchiveStore(disk: disk)
+        let store = ArchiveStore(disk: disk, center: TestReminderCenter())
         await store.start()
         let small = await store.thumbnail(for: page, pixels: 60)
         let large = await store.thumbnail(for: page, pixels: 144)
@@ -42,7 +134,7 @@ final class ArchiveStoreChecks: XCTestCase {
             let page = try XCTUnwrap(snapshot.records.first(where: { $0.id == id })?.pages.first)
             _ = try await disk.finish(page, reading: PageReading(text: "型番 CD-321", tags: [], dates: []))
         }
-        let store = ArchiveStore(disk: disk)
+        let store = ArchiveStore(disk: disk, center: TestReminderCenter())
         await store.start()
         var confirmations = [ArchiveStore.Confirmation]()
         let observer = store.confirmations.sink { confirmations.append($0) }
@@ -80,7 +172,7 @@ final class ArchiveStoreChecks: XCTestCase {
         let (id, snapshot) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: .now)
         let page = try XCTUnwrap(snapshot.records.first?.pages.first)
         _ = try await disk.finish(page, reading: PageReading(text: "取扱説明書", tags: [], dates: []))
-        let store = ArchiveStore(disk: disk)
+        let store = ArchiveStore(disk: disk, center: TestReminderCenter())
         await store.start()
         store.setAlias("空調", for: id)
         store.togglePin(id)
@@ -104,7 +196,7 @@ final class ArchiveStoreChecks: XCTestCase {
         let (id, snapshot) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: .now)
         let page = try XCTUnwrap(snapshot.records.first?.pages.first)
         _ = try await disk.finish(page, reading: PageReading(text: "型番 AB-100", tags: [], dates: []))
-        let store = ArchiveStore(disk: disk)
+        let store = ArchiveStore(disk: disk, center: TestReminderCenter())
         await store.start()
         var confirmations = [ArchiveStore.Confirmation]()
         let observer = store.confirmations.sink { confirmations.append($0) }
@@ -135,4 +227,45 @@ final class ArchiveStoreChecks: XCTestCase {
         XCTAssertEqual(reopened.records.first?.isCompleted, true)
         XCTAssertNil(store.errorMessage)
     }
+}
+
+@MainActor
+private final class TestReminderCenter: ReminderCenter {
+    var requests = [String: UNNotificationRequest]()
+    var delivered = Set<String>()
+    var granted = true
+    var beforeAuthorization: (@MainActor () async -> Void)?
+    var beforeAdd: (@MainActor () async -> Void)?
+    var staleRead: (@MainActor () -> Void)?
+
+    func requestAccess() async throws -> Bool {
+        let action = beforeAuthorization
+        beforeAuthorization = nil
+        await action?()
+        return granted
+    }
+
+    func authorization() async -> UNAuthorizationStatus { granted ? .authorized : .denied }
+
+    func pending() async -> [UNNotificationRequest] {
+        if let staleRead {
+            self.staleRead = nil
+            staleRead()
+            return []
+        }
+        return Array(requests.values)
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        let action = beforeAdd
+        beforeAdd = nil
+        await action?()
+        requests[request.identifier] = request
+    }
+
+    func removePending(_ identifiers: [String]) {
+        for id in identifiers { requests[id] = nil }
+    }
+
+    func removeDelivered(_ identifiers: [String]) { delivered.subtract(identifiers) }
 }

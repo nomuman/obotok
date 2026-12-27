@@ -35,10 +35,16 @@ final class ArchiveStore: ObservableObject {
     private var thumbnails = ArchiveStore.makeThumbnailCache()
     private var reading = false
     private let disk: ArchiveDisk
-    private let alarms = LocalAlarms()
+    private let alarms: LocalAlarms
+    private var reminderRequests = [UUID: UUID]()
 
-    init(disk: ArchiveDisk = ArchiveDisk(root: ArchiveStore.root)) {
+    convenience init() {
+        self.init(disk: ArchiveDisk(root: Self.root), center: DeviceReminderCenter())
+    }
+
+    init(disk: ArchiveDisk, center: any ReminderCenter) {
         self.disk = disk
+        self.alarms = LocalAlarms(center: center)
     }
 
     private nonisolated static var root: URL {
@@ -142,25 +148,40 @@ final class ArchiveStore: ObservableObject {
     }
 
     func toggleCompleted(_ id: UUID) {
-        if let record = record(id) { enqueue(id, .completed(!record.isCompleted)) }
+        guard let record = record(id) else { return }
+        reminderRequests[id] = nil
+        enqueue(id, .completed(!record.isCompleted))
     }
 
     func delete(_ id: UUID) async {
+        guard record(id) != nil else { return }
+        reminderRequests[id] = nil
         await edit(id, .delete)
-        if record(id) == nil { discardThumbnails() }
+        if record(id) == nil {
+            discardThumbnails()
+            alarms.removeDelivered(for: id)
+        }
     }
-
     func retry(_ id: UUID) async { await edit(id, .retry) }
     func forgetRule(for id: UUID) async { await edit(id, .forget) }
 
     func setReminder(_ date: Date?, for id: UUID, remember: Bool = false) async {
+        guard record(id) != nil else { return }
+        let request = UUID()
+        reminderRequests[id] = request
+        defer {
+            if reminderRequests[id] == request { reminderRequests[id] = nil }
+        }
         if date != nil {
             do { try await alarms.authorize() }
-            catch { errorMessage = error.localizedDescription; return }
+            catch {
+                if reminderRequests[id] == request && !Task.isCancelled { errorMessage = error.localizedDescription }
+                return
+            }
         }
         let sameTime = date != nil && record(id)?.reminder == date
-        await edit(id, .reminder(date, remember: remember))
-        if sameTime { retryReminder(for: id) }
+        await edit(id, .reminder(date, remember: remember), request: request)
+        if sameTime && reminderRequests[id] == request && !Task.isCancelled { retryReminder(for: id) }
     }
 
     func retryReminder(for id: UUID) {
@@ -222,11 +243,13 @@ final class ArchiveStore: ObservableObject {
         records = visible
     }
 
-    private func edit(_ id: UUID, _ action: ArchiveDisk.Change) async {
+    private func edit(_ id: UUID, _ action: ArchiveDisk.Change, request: UUID? = nil) async {
         await finishEdits()
+        if let request, reminderRequests[id] != request || Task.isCancelled { return }
         do { apply(try await disk.change(id, action)) }
         catch {
             if let current = try? await disk.load() { apply(current) }
+            if let request, reminderRequests[id] != request || Task.isCancelled { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -273,8 +296,30 @@ final class ArchiveStore: ObservableObject {
 }
 
 @MainActor
-private final class LocalAlarms {
+protocol ReminderCenter {
+    func requestAccess() async throws -> Bool
+    func authorization() async -> UNAuthorizationStatus
+    func pending() async -> [UNNotificationRequest]
+    func add(_ request: UNNotificationRequest) async throws
+    func removePending(_ identifiers: [String])
+    func removeDelivered(_ identifiers: [String])
+}
+
+@MainActor
+private struct DeviceReminderCenter: ReminderCenter {
     private let center = UNUserNotificationCenter.current()
+
+    func requestAccess() async throws -> Bool { try await center.requestAuthorization(options: [.alert, .sound]) }
+    func authorization() async -> UNAuthorizationStatus { await center.notificationSettings().authorizationStatus }
+    func pending() async -> [UNNotificationRequest] { await center.pendingNotificationRequests() }
+    func add(_ request: UNNotificationRequest) async throws { try await center.add(request) }
+    func removePending(_ identifiers: [String]) { center.removePendingNotificationRequests(withIdentifiers: identifiers) }
+    func removeDelivered(_ identifiers: [String]) { center.removeDeliveredNotifications(withIdentifiers: identifiers) }
+}
+
+@MainActor
+private final class LocalAlarms {
+    private let center: any ReminderCenter
     private var target = [String: Date]()
     private var verified = Set<UUID>()
     private var reserved = Set<String>()
@@ -285,8 +330,16 @@ private final class LocalAlarms {
     private let capacity = 60
     typealias Report = @MainActor (Set<UUID>, ReminderIssue?) -> Void
 
+    init(center: any ReminderCenter) {
+        self.center = center
+    }
+
+    func removeDelivered(for id: UUID) {
+        center.removeDelivered([prefix + id.uuidString])
+    }
+
     func authorize() async throws {
-        guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+        guard try await center.requestAccess() else {
             throw ArchiveError.permissions
         }
     }
@@ -311,8 +364,8 @@ private final class LocalAlarms {
         }
         let removed = target.keys.filter { !reserved.contains($0) && desired[$0] == nil && (target[$0] ?? .distantPast) > now }
         if !removed.isEmpty {
-            center.removePendingNotificationRequests(withIdentifiers: removed)
-            center.removeDeliveredNotifications(withIdentifiers: removed)
+            center.removePending(removed)
+            center.removeDelivered(removed)
         }
         target = desired
         refresh(report)
@@ -355,7 +408,7 @@ private final class LocalAlarms {
     }
 
     private func sync(_ current: Int, report: Report) async {
-        let pending = await center.pendingNotificationRequests()
+        let pending = await center.pending()
         guard current == revision else { return }
         let now = Date()
         let ordered = target.filter { $0.value > now }.sorted {
@@ -372,17 +425,17 @@ private final class LocalAlarms {
         let ours = pending.filter { $0.identifier.hasPrefix(prefix) && !reserved.contains($0.identifier) }
         // Remove superseded overflow requests too, even when they are still in the archive.
         let unused = ours.map(\.identifier).filter { wanted[$0] == nil }
-        if !unused.isEmpty { center.removePendingNotificationRequests(withIdentifiers: unused) }
+        if !unused.isEmpty { center.removePending(unused) }
         guard !wanted.isEmpty else {
             verified = []
             report([], ordered.isEmpty ? nil : .limit(0))
             return
         }
-        let settings = await center.notificationSettings()
+        let status = await center.authorization()
         guard current == revision else { return }
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+        guard status == .authorized || status == .provisional else {
             let ids = ours.map(\.identifier)
-            if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
+            if !ids.isEmpty { center.removePending(ids) }
             verified = []
             report([], .notAllowed)
             return
@@ -406,9 +459,16 @@ private final class LocalAlarms {
             let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
             do { try await center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger)) }
             catch { continue } // Check every request independently against the actual queue below.
+            if current != revision {
+                if target[key] == nil && !reserved.contains(key) {
+                    center.removePending([key])
+                    if date > Date() { center.removeDelivered([key]) }
+                }
+                return
+            }
         }
 
-        let confirmed = await center.pendingNotificationRequests()
+        let confirmed = await center.pending()
         guard current == revision else { return }
         var valid = Set<UUID>()
         var stale = [String]()
@@ -421,7 +481,7 @@ private final class LocalAlarms {
             }
             valid.insert(id)
         }
-        if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
+        if !stale.isEmpty { center.removePending(stale) }
         verified = valid
         let remaining = wanted.values.filter { $0 > Date() }.count
         if valid.count < remaining {

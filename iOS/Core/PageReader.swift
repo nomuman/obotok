@@ -9,21 +9,26 @@ enum PageReader {
     static func format(of data: Data) async throws -> String {
         try await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  CGImageSourceGetCount(source) > 0,
-                  let type = CGImageSourceGetType(source) as String?,
+                  let format = supportedExtension(for: source),
                   Self.scaled(source, pixels: 48) != nil else { throw ArchiveError.unsupportedImage }
-            switch type {
-            case "public.jpeg": return "jpg"
-            case "public.heic": return "heic"
-            case "public.heif": return "heif"
-            case "public.png": return "png"
-            case "public.tiff": return "tiff"
-            case "public.avif": return "avif"
-            case "com.compuserve.gif": return "gif"
-            case "org.webmproject.webp": return "webp"
-            default: throw ArchiveError.unsupportedImage
-            }
+            return format
         }.value
+    }
+
+    static func supportedExtension(for source: CGImageSource) -> String? {
+        guard CGImageSourceGetCount(source) > 0,
+              let type = CGImageSourceGetType(source) as String? else { return nil }
+        switch type {
+        case "public.jpeg": return "jpg"
+        case "public.heic": return "heic"
+        case "public.heif": return "heif"
+        case "public.png": return "png"
+        case "public.tiff": return "tiff"
+        case "public.avif": return "avif"
+        case "com.compuserve.gif": return "gif"
+        case "org.webmproject.webp": return "webp"
+        default: return nil
+        }
     }
 
     private static func scaled(_ source: CGImageSource, pixels: Int) -> CGImage? {

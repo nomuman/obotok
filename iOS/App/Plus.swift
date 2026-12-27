@@ -10,7 +10,9 @@ final class PlusStore: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var message: String?
     private var entitlementRevision = 0
+    private var checkingRestore = false
     private static let pendingMessage = "購入は承認待ちです。承認されるとPlusが使えます。"
+    private static let uncertainMessage = "購入状況を確認できません。もう一度購入する前に「購入を復元」で確認してください。"
 
     func observe() async {
         let updates = StoreKit.Transaction.updates
@@ -22,6 +24,9 @@ final class PlusStore: ObservableObject {
     }
 
     func refresh(restoring: Bool = false) async {
+        guard !checkingRestore else { return }
+        if restoring { checkingRestore = true }
+        defer { if restoring { checkingRestore = false } }
         if message == Self.pendingMessage { message = nil }
         entitlementRevision += 1
         let revision = entitlementRevision
@@ -37,7 +42,9 @@ final class PlusStore: ObservableObject {
         }
         if revision == entitlementRevision && !Task.isCancelled {
             unlocked = active
-            if restoring && !active {
+            if active {
+                message = nil
+            } else if restoring {
                 message = verificationFailed ? "購入の検証ができません。通信環境を確認して、もう一度購入を復元してください。"
                     : "このApple Accountの購入が見つかりませんでした。"
             }
@@ -53,20 +60,22 @@ final class PlusStore: ObservableObject {
         if product == nil { message = "価格を取得できません。通信環境を確認して再度お試しください。" }
     }
 
-    func purchase() async {
+    func purchase(using checkout: (Product) async throws -> Product.PurchaseResult = { try await $0.purchase() }) async {
         guard let product, !busy, !unlocked else { return }
         busy = true
         message = nil
         defer { busy = false }
         do {
-            switch try await product.purchase() {
+            switch try await checkout(product) {
             case .success(let result): await accept(result)
             case .pending: message = Self.pendingMessage
             case .userCancelled: break
-            @unknown default: message = "購入状況を確認できません。購入を復元してください。"
+            @unknown default: message = Self.uncertainMessage
             }
         } catch StoreKitError.userCancelled {
             return
+        } catch StoreKitError.unknown {
+            message = Self.uncertainMessage
         } catch { message = "購入を完了できませんでした。時間をおいてお試しください。" }
     }
 

@@ -114,6 +114,20 @@ test('support and privacy are public, stored objects have no public GET route', 
   }
 })
 
+test('public guidance distinguishes restoration, unencrypted copies and uncertain sends', async () => {
+  const read = async path => (await worker.fetch(new Request('https://test.invalid/' + path), {})).text()
+  const support = await read('support')
+  const privacy = await read('privacy')
+  assert.match(support, /ファイルごとに別の記録/)
+  assert.match(support, /送信結果を確認/)
+  for (const page of [support, privacy]) {
+    assert.match(page, /元画像をコピー[^<]*暗号化され/)
+    assert.match(page, /復元キー/)
+    assert.match(page, /共有アルバム/)
+  }
+  assert.match(privacy, /アプリのメモリに一時的に保持/)
+})
+
 test('the maximum payload fits and the send and receive quotas are independent', async () => {
   const {env,post,db} = service()
   const data = new Uint8Array(800000)
@@ -143,4 +157,107 @@ test('the service refuses insecure and query-string transport', async () => {
   for (const url of ['http://test.invalid/v1/send','https://test.invalid/v1/receive?photo=1']) {
     assert.equal((await worker.fetch(new Request(url, {method:'POST'}),{})).status,400)
   }
+})
+
+async function withDeadlines(run) {
+  const {env, post, db} = service()
+  const initial = 1800000000
+  const deadline = initial + 86400
+  const current = {seconds: initial, visible: true}
+  const writes = []
+  const expirations = new Map()
+  const realClock = Date.now
+  Date.now = () => current.seconds * 1000
+  env.PHOTOS = {
+    async put(id, bytes, options) {
+      writes.push(options)
+      db.set(id, bytes)
+      expirations.set(id, options.expiration ?? current.seconds + options.expirationTtl)
+    },
+    async get(id) {
+      if (!current.visible || current.seconds >= expirations.get(id)) return null
+      return db.get(id)
+    }
+  }
+  const bytes = Uint8Array.from({length: 32}, (_, index) => index)
+  const headers = {'Obotok-Request': '01234567-89ab-4def-8012-3456789abcde', 'Obotok-Expires': String(deadline)}
+  try {
+    await run({env, post, db, current, deadline, writes, bytes, headers})
+  } finally {
+    Date.now = realClock
+  }
+}
+
+test('the deadline and iOS recovery ID survive an invisible first write and repeated delivery', async () => {
+  await withDeadlines(async ({post, db, current, deadline, writes, bytes, headers}) => {
+    const first = await post('send', bytes, headers)
+    assert.equal(first.status, 201)
+    const id = await first.text()
+    assert.equal(id, 'ae0b8f63-de10-40c3-8e85-5c5484226e36')
+    current.visible = false
+    current.seconds += 30
+    assert.equal((await post('receive', id)).status, 404)
+    assert.equal(writes.length, 1)
+    const repeated = await post('send', bytes, headers)
+    assert.equal(repeated.status, 201)
+    assert.equal(await repeated.text(), id)
+    assert.equal(db.size, 1)
+    assert.deepEqual(writes, [{expiration: deadline}, {expiration: deadline}])
+    current.visible = true
+    assert.equal((await post('send', bytes, headers)).status, 200)
+    current.seconds = deadline - 1
+    const recovered = await post('receive', id)
+    assert.equal(recovered.status, 200)
+    assert.deepEqual(new Uint8Array(await recovered.arrayBuffer()), bytes)
+    current.seconds = deadline
+    assert.equal((await post('receive', id)).status, 404)
+    assert.equal((await post('send', bytes, headers)).status, 422)
+    assert.equal(writes.length, 2)
+  })
+})
+
+test('deadline participates in the new ID without changing either old upload format', async () => {
+  await withDeadlines(async ({post, db, writes, bytes, headers, deadline}) => {
+    const older = {'Obotok-Request': headers['Obotok-Request']}
+    const legacy = await post('send', bytes)
+    const old = await post('send', bytes, older)
+    const current = await post('send', bytes, headers)
+    const shifted = await post('send', bytes, {...headers, 'Obotok-Expires': String(deadline - 1)})
+    assert.equal(await old.text(), '42115912-6489-49f1-bdeb-82e2624918cf')
+    for (const response of [legacy, current, shifted]) {
+      assert.equal(response.status, 201)
+      assert.equal((await post('receive', await response.text())).status, 200)
+    }
+    assert.equal(db.size, 4)
+    assert.deepEqual(writes, [{expirationTtl:86400},{expirationTtl:86400},{expiration:deadline},{expiration:deadline-1}])
+  })
+})
+
+test('ordinary device clock drift cannot set a later deadline than server time plus one day', async () => {
+  await withDeadlines(async ({post, db, writes, bytes, headers, deadline}) => {
+    for (const shift of [-300, 300, 7200]) {
+      const response = await post('send', bytes, {...headers, 'Obotok-Expires':String(deadline+shift)})
+      assert.equal(response.status, 201)
+      assert.equal((await post('receive', await response.text())).status, 200)
+    }
+    assert.equal(db.size, 3)
+    assert.deepEqual(writes, [{expiration:deadline-300},{expiration:deadline},{expiration:deadline}])
+  })
+})
+
+test('malformed, unsupported and elapsed deadlines never write a photo', async () => {
+  await withDeadlines(async ({post, env, writes, bytes, headers, current}) => {
+    const key = 'Obotok-Expires'
+    for (const value of ['', '0000000000', 'invalid', '1.8e9', '1800086400000', '1800086400, 1800086401']) {
+      assert.equal((await post('send', bytes, {...headers,[key]:value})).status, 400)
+    }
+    assert.equal((await post('send',bytes,{[key]:headers[key]})).status,400)
+    assert.equal((await post('receive',crypto.randomUUID(),headers)).status,400)
+    for (const offset of [-1,0,60]) {
+      assert.equal((await post('send',bytes,{...headers,[key]:String(current.seconds+offset)})).status,422)
+    }
+    env.UPLOADS = {limit:async () => ({success:false})}
+    assert.equal((await post('send',bytes,headers)).status,429)
+    assert.equal(writes.length,0)
+  })
 })

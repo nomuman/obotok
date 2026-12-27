@@ -185,6 +185,7 @@ actor ArchiveDisk {
                     }
                     try write(encoder.encode(record), to: manifest)
                 }
+                record.discardInvalidAutomaticReminder()
                 if !record.pages.isEmpty { updateIndex(record) }
                 unreadable.remove(id)
             } catch {
@@ -259,11 +260,12 @@ actor ArchiveDisk {
         try prepare(staging)
         defer { if files.fileExists(atPath: staging.path) { try? files.removeItem(at: staging) } }
         var record = CaptureRecord(id: id, createdAt: date, pages: [], restoredCopy: true, optedOut: true)
-        var remaining = BackupPages.maxTotal
+        let pageLimit = photos.count == 1 ? BackupPages.maxSingle : BackupPages.maxPage
+        var remaining = photos.count == 1 ? BackupPages.maxSingle : BackupPages.maxTotal
         for (data, format) in photos {
             try Task.checkCancellation()
             guard !data.isEmpty, Self.formats.contains(format) else { throw ArchiveError.unsupportedImage }
-            guard data.count <= min(remaining, BackupPages.maxPage) else { throw BackupIssue.size }
+            guard data.count <= min(remaining, pageLimit) else { throw BackupIssue.size }
             remaining -= data.count
             let page = CapturePage(id: UUID(), recordID: id, format: format, createdAt: date)
             try write(data, to: staging.appendingPathComponent(page.id.uuidString).appendingPathExtension(format))

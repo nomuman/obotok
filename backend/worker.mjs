@@ -13,10 +13,11 @@ function reply(status, body = null, type = 'text/plain') {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-async function recoveryId(requestId, bytes) {
-  const input = new Uint8Array(36 + bytes.byteLength)
-  input.set(new TextEncoder().encode(requestId))
-  input.set(new Uint8Array(bytes), 36)
+async function recoveryId(requestId, bytes, expires) {
+  const prefix = new TextEncoder().encode(expires ? 'ttl:' + requestId + ':' + expires : requestId)
+  const input = new Uint8Array(prefix.length + bytes.byteLength)
+  input.set(prefix)
+  input.set(new Uint8Array(bytes), prefix.length)
   const id = new Uint8Array(await crypto.subtle.digest('SHA-256', input), 0, 16)
   id[6] = (id[6] & 0x0f) | 0x40
   id[8] = (id[8] & 0x3f) | 0x80
@@ -37,6 +38,8 @@ export default {
     if (!write && url.pathname !== '/v1/receive') return reply(404)
     const requestId = request.headers.get('Obotok-Request')
     if (requestId !== null && (!write || !uuid.test(requestId))) return reply(400)
+    const expires = request.headers.get('Obotok-Expires')
+    if (expires !== null && (!requestId || !/^[1-9][0-9]{9}$/.test(expires))) return reply(400)
     if (request.headers.get('Content-Type') !== 'application/octet-stream' || request.headers.has('Content-Encoding')) return reply(415)
     const length = Number(request.headers.get('Content-Length'))
     if (!Number.isSafeInteger(length) || (write ? length < 29 || length > 800000 : length !== 36)) return reply(413)
@@ -47,9 +50,12 @@ export default {
       const bytes = await request.arrayBuffer()
       if (bytes.byteLength !== length) return reply(400)
       if (write) {
-        const id = requestId ? await recoveryId(requestId, bytes) : crypto.randomUUID()
+        const now = Math.floor(Date.now() / 1000)
+        if (expires && Number(expires) <= now + 60) return reply(422)
+        const id = requestId ? await recoveryId(requestId, bytes, expires) : crypto.randomUUID()
         if (requestId && await env.PHOTOS.get(id, 'arrayBuffer')) return reply(200, id)
-        await env.PHOTOS.put(id, bytes, { expirationTtl: 86400 })
+        const options = expires ? { expiration: Math.min(Number(expires), now + 86400) } : { expirationTtl: 86400 }
+        await env.PHOTOS.put(id, bytes, options)
         return reply(201, id)
       }
       const id = new TextDecoder().decode(bytes)

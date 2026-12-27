@@ -76,6 +76,26 @@ final class PlusChecks: XCTestCase {
     }
 
     @MainActor
+    func testPendingPurchaseWithoutAnEntitlementStaysLockedAfterRefresh() async throws {
+        let session = try SKTestSession(configurationFileNamed: "Plus")
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        session.storefront = "JPN"
+        defer { session.clearTransactions() }
+        let store = PlusStore()
+        await store.load()
+        XCTAssertNotNil(store.product)
+        await store.purchase { _ in .pending }
+        XCTAssertTrue(store.message?.contains("承認待ち") == true)
+        XCTAssertFalse(store.unlocked)
+        await store.refresh()
+        XCTAssertFalse(store.unlocked)
+        XCTAssertFalse(store.busy)
+        XCTAssertNil(store.message)
+    }
+
+    @MainActor
     func testDeclinedRequestDoesNotLeaveAPendingMessageAfterRefresh() async throws {
         let session = try SKTestSession(configurationFileNamed: "Plus")
         session.resetToDefaultState()
@@ -97,8 +117,22 @@ final class PlusChecks: XCTestCase {
         }
         await store.purchase()
         XCTAssertTrue(store.message?.contains("承認待ち") == true)
+        XCTAssertFalse(store.unlocked)
         let pending = try XCTUnwrap(session.allTransactions().first(where: { $0.pendingAskToBuyConfirmation }))
         try session.declineAskToBuyTransaction(identifier: pending.identifier)
+        let declined = try XCTUnwrap(session.allTransactions().first(where: { $0.identifier == pending.identifier }))
+        XCTAssertFalse(declined.pendingAskToBuyConfirmation)
+        XCTAssertEqual(declined.state, .failed)
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(100))
+            for await result in StoreKit.Transaction.currentEntitlements {
+                if case .verified(let transaction) = result, transaction.environment == .xcode,
+                   transaction.productID == product.id, transaction.id == UInt64(declined.identifier),
+                   transaction.revocationDate == nil, declined.state == .failed {
+                    throw XCTSkip("StoreKitTest marks the declined transaction as failed but returns the same ID as an active, verified entitlement.")
+                }
+            }
+        }
         await store.refresh()
         XCTAssertFalse(store.unlocked)
         XCTAssertFalse(store.busy)
@@ -121,10 +155,76 @@ final class PlusChecks: XCTestCase {
         guard product.price == 800, product.priceFormatStyle.currencyCode == "JPY" else {
             return XCTFail("Expected local StoreKit products")
         }
-        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .purchase)
-        await store.purchase()
+        await store.purchase { _ in .userCancelled }
+        XCTAssertNil(store.message)
         XCTAssertFalse(store.busy)
         XCTAssertFalse(store.unlocked)
+        await store.purchase { _ in throw StoreKitError.userCancelled }
+        XCTAssertFalse(store.busy)
+        XCTAssertFalse(store.unlocked)
+        XCTAssertNil(store.message)
+        await store.purchase { _ in throw StoreKitError.unknown }
+        XCTAssertTrue(store.message?.contains("購入を復元") == true)
+        XCTAssertFalse(store.unlocked)
+        await store.purchase { _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(store.message?.contains("購入を完了できません") == true)
+        XCTAssertFalse(store.unlocked)
+    }
+
+    @MainActor
+    func testStoreKitCancellationSignalDoesNotAssumePurchaseFailed() async throws {
+        let session = try SKTestSession(configurationFileNamed: "Plus")
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        session.storefront = "JPN"
+        defer { session.resetToDefaultState(); session.clearTransactions() }
+        let store = PlusStore()
+        let observation = Task { await store.observe() }
+        defer { observation.cancel() }
+        await store.load()
+        let product = try XCTUnwrap(store.product)
+        guard product.price == 800, product.priceFormatStyle.currencyCode == "JPY" else {
+            return XCTFail("Expected local StoreKit products")
+        }
+        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .purchase)
+        let configured = await session.simulatedError(forAPI: .purchase)
+        XCTAssertEqual(configured, .generic(.userCancelled))
+        var unknown = false
+        await store.purchase { product in
+            do { return try await product.purchase() }
+            catch StoreKitError.unknown {
+                unknown = true
+                throw StoreKitError.unknown
+            }
+        }
+        XCTAssertFalse(store.busy)
+        XCTAssertFalse(store.unlocked)
+        if unknown {
+            XCTAssertTrue(store.message?.contains("購入を復元") == true)
+        } else {
+            XCTAssertNil(store.message)
+        }
+    }
+
+    @MainActor
+    func testPriceCanBeReloadedAfterNetworkFailure() async throws {
+        let session = try SKTestSession(configurationFileNamed: "Plus")
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        session.storefront = "JPN"
+        defer { session.resetToDefaultState(); session.clearTransactions() }
+        let store = PlusStore()
+        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
+        await store.load()
+        XCTAssertFalse(store.busy)
+        XCTAssertFalse(store.unlocked)
+        XCTAssertNil(store.product)
+        XCTAssertTrue(store.message?.contains("価格を取得できません") == true)
+        try await session.setSimulatedError(nil, forAPI: .loadProducts)
+        await store.load()
+        XCTAssertEqual(store.product?.price, 800)
         XCTAssertNil(store.message)
     }
 

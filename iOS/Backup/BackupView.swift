@@ -10,7 +10,7 @@ struct SealedExportButton: View {
         Button { showing = true } label: {
             PaperLabel(title: "暗号化して書き出す", icon: .pocketLock)
         }
-        .sheet(isPresented: $showing) { BackupView(record: record).privacyCover() }
+        .sheet(isPresented: $showing) { BackupSelection(record: record).privacyCover() }
     }
 }
 
@@ -21,12 +21,185 @@ struct RestoreButton: View {
         Button { showing = true } label: {
             PaperLabel(title: "暗号化ファイルを開く", icon: .pocketKeyFile, size: 32)
         }
-        .sheet(isPresented: $showing) { BackupView(record: nil).privacyCover() }
+        .sheet(isPresented: $showing) { BackupView(source: nil).privacyCover() }
+    }
+}
+
+private struct ExportRange {
+    let part: BackupPages.Part
+    let images: [URL]
+    let split: Bool
+}
+
+private struct BackupSelection: View {
+    @State private var images: [URL]
+    @Environment(\.dismiss) private var dismiss
+    @State private var parts: [BackupPages.Part]?
+    @State private var selected: BackupPages.Part?
+    @State private var progress = BackupProgress()
+
+    init(record: CaptureRecord) {
+        _images = State(initialValue: record.pages.map { ArchiveStore.fileURL(for: $0) })
+    }
+
+    var body: some View {
+        Group {
+            if let parts {
+                if parts.count == 1, let part = parts.first, part.kind == .standard || part.kind == .large {
+                    BackupView(source: ExportRange(part: part, images: images, split: false))
+                } else {
+                    ranges(parts)
+                }
+            } else {
+                ProgressView("写真を確認中")
+            }
+        }
+        .task {
+            guard parts == nil else { return }
+            let urls = images
+            parts = await Task.detached(priority: .userInitiated) { SealedBackup.parts(for: urls) }.value
+        }
+    }
+
+    private func ranges(_ parts: [BackupPages.Part]) -> some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if parts.contains(where: { $0.kind == .standard || $0.kind == .large }) {
+                        Text("範囲ごとに保存し、ファイル名と復元キーの組をファイルとは別の場所に保管してください。復元するとファイルごとに別の記録になります。")
+                    } else {
+                        Text("この記録を暗号化して書き出せません。")
+                    }
+                    if parts.contains(where: { $0.kind == .original || $0.kind == .unavailable }) {
+                        Text("暗号化できないページがあります。元の記録を削除せず、元画像をコピーした場合は保存先で開けるか確認してください。")
+                    }
+                } footer: {
+                    Text("1ファイルは40ページ・合計40 MBまでです。16 MBを超える写真は1枚ずつ、41,943,040バイトまで暗号化できます。")
+                }
+                Section {
+                    ForEach(parts) { part in
+                        switch part.kind {
+                        case .original:
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("\(part.title)は容量・画素数・形式の制限により暗号化できません。")
+                                OriginalCopyButton(image: images[part.id], number: part.id + 1) { progress.invalidate($0) }
+                            }
+                        case .unavailable:
+                            Text("\(part.title)の画像を確認できません。ロックを解除して開き直してください。")
+                        case .standard, .large:
+                            Button {
+                                selected = part
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(part.title)
+                                    Group {
+                                        switch progress.entries[part.id] {
+                                        case let .saved(url, verified):
+                                            Text(verified ? "ファイルを確認済み" : "保存済み")
+                                            Text(url.lastPathComponent).privacySensitive()
+                                        case .replaced:
+                                            Text("保存先が重なりました。別の名前で保存し直してください。")
+                                        case nil:
+                                            Text("暗号化して書き出す")
+                                        }
+                                    }.font(.seed(.footnote))
+                                }
+                            }
+                        }
+                    }
+                } footer: {
+                    if !progress.entries.isEmpty {
+                        Text("保存と確認の表示は、この画面を閉じると消えます。同じ範囲を再度書き出すと新しい復元キーになります。")
+                    }
+                }
+            }
+            .font(.seed(.body))
+            .navigationTitle("範囲を選んで書き出す")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("閉じる") { dismiss() }
+                }
+            }
+        }
+        .sheet(item: $selected) { part in
+            let source = ExportRange(part: part, images: Array(images[part.pages]), split: true)
+            BackupView(source: source,
+                       onSave: { url, verified in progress.record(part.id, at: url, verified: verified) },
+                       onCopy: { progress.invalidate($0) })
+                .privacyCover()
+        }
+    }
+}
+
+private struct OriginalCopyButton: View {
+    let image: URL
+    let number: Int
+    var onCopy: ((URL) -> Void)? = nil
+    @State private var confirming = false
+    @State private var choosing = false
+    @State private var message: String?
+
+    var body: some View {
+        Button("\(number)ページ目の元画像をコピー") { confirming = true }
+            .buttonStyle(.borderless)
+            .confirmationDialog("暗号化せずに元画像をコピーしますか？", isPresented: $confirming, titleVisibility: .visible) {
+                Button("暗号化せずに保存先を選ぶ") {
+                    message = nil
+                    if (try? BackupPages.byteCount(image)) != nil { choosing = true }
+                    else { message = "元画像を開けません。ロックを解除してもう一度お試しください。" }
+                }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("「ファイル」で選んだアプリ外の保存先に、画像をそのままコピーします。位置情報や撮影日時などが含まれる場合があります。復元キーでは保護されません。")
+            }
+            .sheet(isPresented: $choosing) {
+                OriginalCopyPicker(image: image) { destination in
+                    choosing = false
+                    if let destination {
+                        onCopy?(destination)
+                        message = "\(number)ページ目を暗号化せずにコピーしました。元の記録を削除せず、保存先で画像が開けるか確認してください。"
+                    }
+                }
+                .privacyCover()
+            }
+        if let message { Text(message).font(.seed(.footnote)) }
+    }
+}
+
+private struct OriginalCopyPicker: UIViewControllerRepresentable {
+    let image: URL
+    let finished: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finished) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forExporting: [image], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    @MainActor
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let finished: (URL?) -> Void
+        init(_ finished: @escaping (URL?) -> Void) { self.finished = finished }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finished(urls.first)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            finished(nil)
+        }
     }
 }
 
 private struct BackupView: View {
-    let record: CaptureRecord?
+    let source: ExportRange?
+    var onSave: ((URL, Bool) -> Void)? = nil
+    var onCopy: ((URL) -> Void)? = nil
     @EnvironmentObject private var store: ArchiveStore
     @Environment(\.dismiss) private var dismiss
     @State private var filename = "Obotok-" + String(UUID().uuidString.prefix(8)) + ".obotok"
@@ -36,7 +209,7 @@ private struct BackupView: View {
     @State private var copied = false
     @State private var secured = false
     @State private var exporting = false
-    @State private var exported = false
+    @State private var savedFile: URL?
     @State private var choosing = false
     @State private var busy = false
     @State private var message: String?
@@ -50,8 +223,8 @@ private struct BackupView: View {
             Form {
                 if !pages.isEmpty {
                     verification
-                } else if let record {
-                    export(record)
+                } else if let source {
+                    export(source)
                 } else {
                     restore
                 }
@@ -59,7 +232,7 @@ private struct BackupView: View {
                 if let message { Text(message).foregroundStyle(.red) }
             }
             .font(.seed(.body))
-            .navigationTitle(record == nil ? "復元" : "暗号化して書き出す")
+            .navigationTitle(source == nil ? "復元" : "暗号化して書き出す")
             .navigationBarTitleDisplayMode(.inline)
             .disabled(busy)
             .toolbar {
@@ -70,12 +243,16 @@ private struct BackupView: View {
         }
         .interactiveDismissDisabled(busy)
         .onAppear {
-            if let record, document == nil, pages.isEmpty, !busy { prepare(record) }
+            if let source, document == nil, pages.isEmpty, !busy, savedFile == nil { prepare(source) }
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: SealedBackup.type,
-                      defaultFilename: filename) { result in
+                      defaultFilename: exportName) { result in
             switch result {
-            case .success: exported = true
+            case .success(let url):
+                message = nil
+                savedFile = url
+                document = nil
+                onSave?(url, false)
             case .failure: message = "保存先と空き容量を確認してください。"
             }
         }
@@ -83,31 +260,48 @@ private struct BackupView: View {
             switch result {
             case .failure: message = "ファイルを開けませんでした。"
             case .success(let url):
-                if record == nil {
+                if source == nil {
                     document = nil
                     key = ""
                 }
                 perform {
                     let selected = try await SealedBackup.readFile(url)
-                    if record == nil {
+                    if source == nil {
                         document = selected
                     } else {
-                        // Read the selected copy back from Files, never the in-memory export.
                         try await verify(selected)
+                        onSave?(url, true)
                     }
                 }
             }
         }
     }
 
-    @ViewBuilder private func export(_ record: CaptureRecord) -> some View {
+    private var exportName: String {
+        guard let source, source.split else { return filename }
+        return source.part.title + "-" + filename
+    }
+
+    @ViewBuilder private func export(_ source: ExportRange) -> some View {
         Section {
-            Text("この記録の元画像を全\(record.pages.count)枚、1つのファイルにまとめます。")
+            if source.split {
+                Text("\(source.part.title)の元画像を1つのファイルにまとめます。")
+            } else {
+                Text("この記録の元画像を全\(source.images.count)枚、1つのファイルにまとめます。")
+            }
+            if source.part.kind == .large {
+                Text("16 MBを超える写真のため、新しい形式で1枚だけ保存します。復元先のObotokもこのバージョン以降に更新してください。")
+            }
         } footer: {
             Text("画像内の撮影情報も含みます。通知や別名は含みません。")
         }
-        if document != nil {
+        if document != nil || savedFile != nil {
             Section {
+                if let savedFile {
+                    Text("保存したファイル　\(savedFile.lastPathComponent)").font(.seed(.footnote)).privacySensitive()
+                } else if source.split {
+                    Text("保存時の候補名　\(exportName)").font(.seed(.footnote))
+                }
                 if reveal {
                     Text(key).font(.seed(.callout)).privacySensitive()
                 }
@@ -122,19 +316,24 @@ private struct BackupView: View {
             } footer: {
                 Text("コピーはこの端末で60秒間有効です。キーをなくすと復元できません。ファイルと分けて保管してください。")
             }
-            if exported {
+            if savedFile != nil {
                 Section {
                     Text("書き出しました。")
-                    Button("保存したファイルを選んで確認") { choosing = true }
+                    Button("保存したファイルを選んで確認") { message = nil; choosing = true }
                 } footer: {
                     Text("紙の原本が必要かは発行元に確認してください。")
                 }
             } else {
-                Button("ファイルに保存") { reveal = false; exporting = true }
+                Button("ファイルに保存") { message = nil; reveal = false; exporting = true }
                     .disabled(!secured)
             }
         } else if !busy {
-            Button("もう一度試す") { prepare(record) }
+            Button("もう一度試す") { prepare(source) }
+            Section("元画像だけを保存する場合") {
+                ForEach(source.images.indices, id: \.self) { index in
+                    OriginalCopyButton(image: source.images[index], number: source.part.id + index + 1, onCopy: onCopy)
+                }
+            }
         }
     }
 
@@ -152,7 +351,7 @@ private struct BackupView: View {
                     .disabled(key.isEmpty)
             }
         } footer: {
-            Text("Obotokから書き出したファイルと、そのときの復元キーを使います。確認だけなら端末に追加されません。")
+            Text("ファイルごとに対応する復元キーを使ってください。確認だけなら端末に追加されません。分けて書き出したファイルは1つずつ別の記録として復元します。")
         }
     }
 
@@ -178,7 +377,7 @@ private struct BackupView: View {
         }
         .task(id: index) { await showPage() }
 
-        if record == nil {
+        if source == nil {
             if restored {
                 Text("新しい記録に\(pages.count)枚を保存しました。")
             } else {
@@ -197,10 +396,9 @@ private struct BackupView: View {
         }
     }
 
-    private func prepare(_ record: CaptureRecord) {
-        let urls = record.pages.map { ArchiveStore.fileURL(for: $0) }
+    private func prepare(_ source: ExportRange) {
         perform {
-            let result = try await SealedBackup.create(from: urls)
+            let result = try await SealedBackup.create(from: source.images)
             key = result.recovery
             document = result.document
         }

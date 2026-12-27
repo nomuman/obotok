@@ -71,7 +71,7 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         if let line = text.split(whereSeparator: \.isNewline).first { return String(line.prefix(48)) }
         return pages.compactMap { $0.tags.first }.first ?? (isProcessing ? "読み取り中" : "写真")
     }
-    private var compact: String { text.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "ja_JP")).filter { !$0.isWhitespace } }
+    private var compact: String { ArchiveText.foldedLine(text) }
     var needsBack: Bool {
         pages.count == 1 && ArchiveText.contains(compact, ["裏面","裏側","裏も","つづく","次ページ"])
     }
@@ -94,7 +94,8 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     // Dates on a receipt, a notice and an alarm describe different things.
     // Only a single, explicit, confidently read deadline contributes to the widget.
     var deadlineCandidate: DateCandidate? {
-        guard let value = soleDate, !isRevision, superseded != true, value.isDeadline else { return nil }
+        guard let value = soleDate, value.isDeadline, superseded != true,
+              !isRevision, !requiresReview(value) else { return nil }
         return value
     }
     var deadlineReference: (page: CapturePage, date: DateCandidate)? {
@@ -106,14 +107,56 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         }
         return nil
     }
+    private func requiresReview(_ date: DateCandidate) -> Bool {
+        let actions: [String]
+        switch date.label {
+        case "持参日": actions = ["持参", "持ち物", "持って", "持ち込", "持たせ", "お持ち", "洗", "乾", "凍らせ", "保冷剤"]
+        case "提出期限", "締切": actions = ["提出", "申込", "申し込"]
+        case "返送期限", "必着", "消印有効": actions = ["返送", "返信", "郵送", "提出"]
+        default: actions = []
+        }
+        let standalone = ["必要はありません", "必要ありません", "必要はない", "いりません", "禁止", "任意"]
+        let exceptions = standalone + ["しない", "しなくて", "持ってこない", "持って来ない",
+                                       "持たせない", "お持ちにならない"]
+        let source = ArchiveText.foldedLine(date.source)
+        if ArchiveText.contains(source, exceptions) { return true }
+        let alternatives = standalone + ["または", "又は"]
+        for paragraph in noticeParagraphs {
+            if ArchiveText.contains(paragraph, ["不要", "場合"]) { return true }
+            if alternatives.contains(where: { paragraph.contains(source + $0) }) { return true }
+            let instruction = paragraph.replacingOccurrences(of: source, with: "")
+            if ArchiveText.contains(instruction, actions) && ArchiveText.contains(instruction, exceptions) { return true }
+        }
+        return false
+    }
+
+    mutating func discardInvalidAutomaticReminder(now: Date = .now) {
+        guard automatic, !optedOut, !isCompleted, restoredCopy != true, let reminder, reminder > now,
+              let date = soleDate, date.explicitYear, date.confident else { return }
+        let action: String
+        switch date.label {
+        case "持参日": action = "持参"
+        case "提出期限": action = "提出"
+        case "返送期限": action = "返送"
+        default: return
+        }
+        let lines = noticeLines.filter { !$0.isEmpty && !["お知らせ", "おたより", "ご案内"].contains($0) }
+        let refusal = #"^(?:[ぁ-んァ-ヶー一-龥]{1,20}(?:は|を))?\#(action)(?:しないで(?:ください|下さい)|は?(?:禁止|不要)(?:です)?)[。.]?$"#
+        guard lines.count == 2, lines[0] == ArchiveText.foldedLine(date.source), ArchiveText.isBareDeadline(date),
+              !ArchiveText.contains(lines[1], ["場合", "以外", "なら", "の際", "のとき", "のみ", "ただし"]),
+              lines[1].range(of: refusal, options: .regularExpression) != nil else { return }
+        self.reminder = nil
+        automatic = false
+    }
+
     var widgetDeadline: Date? {
         guard !isCompleted, let value = deadlineCandidate, value.explicitYear, value.confident,
-              !ArchiveText.contains(compact, ["未定", "仮日程", "延期", "中止", "取消", "変更"]) else { return nil }
+              !ArchiveText.contains(compact, ["未定", "仮日程"]) else { return nil }
         return value.date
     }
 
     var preparation: Preparation? {
-        guard let candidate = soleDate else { return nil }
+        guard let candidate = deadlineCandidate else { return nil }
         let s = compact
         if sourceCategory == .food {
             return candidate.label == "賞味期限" && !ArchiveText.contains(s, ["消費期限","製造日"]) ? .bestBefore : nil
@@ -130,40 +173,89 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     }
     // A revision can arrive before or after the original. Only compare notices
     // for an explicit class and activity, never unrelated families or products.
+    private var noticeLines: [String] {
+        text.components(separatedBy: .newlines).map(ArchiveText.foldedLine)
+    }
+    private var noticeParagraphs: [String] {
+        let contact = #"^(?:欠席|遅刻|早退)(?:の|する|される)場合(?:は|には)?[、,]?(?:(?:園|学校|担任)(?:へ|に|まで))?ご?連絡(?:して)?(?:ください|下さい|をお願いします)[。.]?$"#
+        return pages.flatMap { page -> [String] in
+            let lines = page.text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+                .map { ArchiveText.foldedLine(String($0)) }
+            return lines.split { line in
+                line.isEmpty || (line.contains("場合") && line.range(of: contact, options: .regularExpression) != nil)
+            }.map { $0.joined() }
+        }
+    }
+    private var noticeSchool: String? {
+        for line in noticeLines {
+            if let school = line.range(of: #"[ぁ-んァ-ヶ一-龥a-z0-9]{1,20}(?:幼稚園|保育園|こども園|小学校|中学校)"#, options: .regularExpression) {
+                return String(line[school])
+            }
+        }
+        return nil
+    }
+    private var definiteRevision: Bool {
+        let terms = Self.revisionTerms.joined(separator: "|")
+        let uncertain = #"(?:\#(terms))(?:(?:(?:の|する)?予定)?(?:は|が|では)?(?:なし|ない|ありません)|しない|しません|の可能性|の?手続)"#
+        let conditional = #"(?:なら(?:ば)?|(?:雨天|荒天)(?:の?(?:とき|時|際))?)は?[、,]?(?:\#(terms))"#
+        for paragraph in noticeParagraphs where ArchiveText.contains(paragraph, Self.revisionTerms) {
+            if paragraph.range(of: uncertain, options: .regularExpression) != nil ||
+                paragraph.range(of: conditional, options: .regularExpression) != nil ||
+                ArchiveText.contains(paragraph, ["場合", "雨天時", "荒天時", "連絡先の変更", "連絡先変更"]) { continue }
+            return true
+        }
+        return false
+    }
     var noticeKey: String? {
         let value = compact
         let source = sourceCategory
-        guard source == .document || (source == .other && isRevision),
-              let group = value.range(of: #"[ぁ-んァ-ヶ一-龥a-z0-9]{1,10}組"#, options: .regularExpression),
-              let event = ["遠足", "水遊び", "運動会", "発表会", "工作", "お泊まり", "参観日"].first(where: { value.contains($0) })
-        else { return nil }
-        return String(value[group]) + event
+        guard !isProcessing, !needsBack, !pages.contains(where: \.failed),
+              source == .document || (source == .other && isRevision), !isRevision || definiteRevision else { return nil }
+        let events = ["遠足", "水遊び", "運動会", "発表会", "工作", "お泊まり", "参観日"].filter { value.contains($0) }
+        guard events.count == 1, let event = events.first else { return nil }
+        var groups = Set<String>()
+        for line in text.components(separatedBy: .newlines) where line.contains("組") {
+            guard line.filter({ $0 == "組" }).count == 1 else { return nil }
+            let stripped = ArchiveText.classLine(line)
+            guard let group = stripped.range(of: #"[ぁ-んァ-ヶ一-龥a-z0-9]{1,10}組(?!み|む|合|織)"#, options: .regularExpression) else { continue }
+            groups.insert(String(stripped[group]))
+        }
+        guard groups.count == 1, let group = groups.first else { return nil }
+        return group + event
     }
     func sameNoticePeriod(as other: CaptureRecord) -> Bool {
         let calendar = ArchiveText.calendar
-        if let date = dates.first(where: \.explicitYear)?.date,
-           let otherDate = other.dates.first(where: \.explicitYear)?.date {
+        if let a = noticeSchool, let b = other.noticeSchool, a != b { return false }
+        func season(_ item: CaptureRecord) -> String? {
+            ["春", "夏", "秋", "冬"].first { item.compact.contains($0 + "の遠足") }
+        }
+        if let a = season(self), let b = season(other), a != b { return false }
+        func activityDate(_ item: CaptureRecord) -> Date? {
+            let explicit = item.dates.filter(\.explicitYear)
+            return (explicit.first(where: \.isDeadline) ?? explicit.first)?.date
+        }
+        if let date = activityDate(self), let otherDate = activityDate(other) {
             return calendar.component(.year, from: date) == calendar.component(.year, from: otherDate)
         }
         return abs(createdAt.timeIntervalSince(other.createdAt)) < 90 * 86_400
     }
+    private static let revisionTerms = ["変更","延期","中止","訂正","改訂","取り消し","取消"]
     var isRevision: Bool {
-        ArchiveText.contains(compact, ["変更","延期","中止","訂正","改訂","取り消し","取消"])
+        ArchiveText.contains(compact, Self.revisionTerms)
     }
     var taskLabel: String? { preparation?.label }
     var canLearn: Bool { preparation != nil }
     var learnedLeadDays: Int? { canLearn ? rule?.days : nil }
     func suggestion(now: Date, calendar: Calendar) -> Date? {
-        guard !isCompleted, superseded != true, let candidate = soleDate,
-              !ArchiveText.contains(compact, ["変更","延期","中止","訂正","未定","不要","予定","雨天","仮日程","改訂","取り消し","取消","場合","いずれか"]),
-              candidate.isDeadline else { return nil }
+        guard !isCompleted, let candidate = deadlineCandidate,
+              !ArchiveText.contains(compact, ["未定", "予定", "雨天", "仮日程", "いずれか"]) else { return nil }
         if sourceCategory == .food {
             guard ["賞味期限","消費期限"].contains(candidate.label),
                   !compact.contains("製造日"), !(compact.contains("消費期限") && compact.contains("賞味期限")) else { return nil }
         }
         let task = preparation
         let defaultDays = task == .dry ? 2 : (task == .reply || candidate.label == "必着" ? 4 : 1)
-        let plan = (canLearn ? rule : nil) ?? LeadTime(days: defaultDays, hour: 19, minute: 0)
+        let plan = (task != nil ? rule : nil) ?? LeadTime(days: defaultDays, hour: 19, minute: 0)
         guard (0...30).contains(plan.days), (0...23).contains(plan.hour), (0...59).contains(plan.minute),
               let day = calendar.date(byAdding: .day, value: -plan.days, to: candidate.date),
               let time = calendar.date(bySettingHour: plan.hour, minute: plan.minute, second: 0, of: day),
@@ -210,6 +302,9 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
             if let line = lines.first(where: { $0.1 != heading && $0.1.contains(word) }) {
                 return (best, line.0)
             }
+            if let model = best.wrappedModels.first(where: { $0.key.contains(word) }) {
+                return (best, model.line)
+            }
         }
         return (best, nil)
     }
@@ -246,9 +341,35 @@ struct RecordIndex: Sendable {
 }
 
 extension CapturePage {
+    fileprivate var wrappedModels: [(key: String, line: String)] {
+        let original = text.components(separatedBy: .newlines)
+        guard original.count > 1 else { return [] }
+        let lines = original.map { ArchiveText.foldedLine($0).replacingOccurrences(of: "−", with: "-") }
+        let labels = ["型番", "品番", "型式", "モデル番号", "製造番号", "modelno.", "model"]
+        func isCode(_ input: String) -> Bool {
+            !input.isEmpty && input.count <= 40 && input.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        }
+        var results = [(key: String, line: String)]()
+        for i in 1..<lines.count {
+            let tail = lines[i]
+            guard isCode(tail), tail.contains(where: \.isNumber) else { continue }
+            var head = lines[i - 1]
+            let label = labels.first(where: head.hasPrefix)
+            if let label { head = String(head.dropFirst(label.count).drop(while: { $0 == ":" })) }
+            guard isCode(head), head.contains(where: \.isLetter) else { continue }
+            let labeled = label != nil || (i >= 2 && labels.contains(lines[i - 2]))
+            let splitCode = head.allSatisfy(\.isLetter) || (head.last?.isNumber == true && tail.last?.isLetter == true)
+            let continuation = labeled && splitCode && tail.first?.isNumber == true && !tail.contains("-")
+            if head.hasSuffix("-") || tail.hasPrefix("-") || continuation {
+                results.append((ArchiveText.compact(head + tail), original[i]))
+            }
+        }
+        return results
+    }
+
     var searchIndex: String {
-        let fields = ([text] + tags).map(ArchiveText.compact)
-        return (fields + dates.map { ArchiveText.stamp($0.date) }).joined(separator: " ")
+        let fields = (text.components(separatedBy: .newlines) + tags).map(ArchiveText.compact)
+        return (fields + wrappedModels.map(\.key) + dates.map { ArchiveText.stamp($0.date) }).joined(separator: " ")
     }
 }
 
@@ -281,6 +402,26 @@ struct DeadlineList {
 }
 
 enum ArchiveText {
+    static func foldedLine(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "ja_JP"))
+            .filter { !$0.isWhitespace }
+    }
+
+    static func isBareDeadline(_ date: DateCandidate) -> Bool {
+        let line = foldedLine(date.source)
+        guard line.hasPrefix(date.label) else { return false }
+        let token = String(line.dropFirst(date.label.count).drop(while: { $0 == ":" }))
+        let range = NSRange(token.startIndex..., in: token)
+        return datePattern.firstMatch(in: token, range: range)?.range == range
+    }
+
+    static func classLine(_ line: String) -> String {
+        let normalized = line.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "ja_JP"))
+        return normalized.replacingOccurrences(of: datePattern.pattern, with: "/", options: .regularExpression)
+            .replacingOccurrences(of: #"(?:幼稚園|保育園|こども園|小学校|中学校)"#, with: "/", options: .regularExpression)
+            .filter { !$0.isWhitespace }
+    }
+
     static func stamp(_ date: Date) -> String {
         let cal = calendar
         let y = cal.component(.year, from: date), m = cal.component(.month, from: date), d = cal.component(.day, from: date)

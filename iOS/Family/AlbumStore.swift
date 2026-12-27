@@ -39,8 +39,8 @@ struct FamilyGroup: Identifiable {
     let share: CKShare?
 
     var name: String {
-        if let title = share?[CKShare.SystemFieldKey.title] as? String, !title.isEmpty { return title }
-        return "共有終了・" + String(id.zoneName.suffix(4))
+        AlbumName.display(title: share?[CKShare.SystemFieldKey.title] as? String,
+                          hasShare: share != nil, zoneName: id.zoneName)
     }
 
     var participants: [CKShare.Participant] {
