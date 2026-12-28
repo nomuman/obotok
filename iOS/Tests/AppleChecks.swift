@@ -1,4 +1,5 @@
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -22,6 +23,7 @@ struct AppleChecks {
         }
         precondition(AlbumName.display(title: "家族の写真", hasShare: true, zoneName: zone) == "家族の写真")
         try await checkSquarePhotos()
+        try await checkQRCodes()
         try await BackupChecks.run()
         let sources = ["school", "food"].map { URL(fileURLWithPath: "webptest/fixtures/" + $0 + ".jpg") }
         let expected = try sources.map { try Data(contentsOf: $0) }
@@ -61,6 +63,36 @@ struct AppleChecks {
             _ = try await PageReader.format(of: payload)
         }
         print("Neither the family image nor the preview includes the sample GPS dictionary.")
+    }
+
+    static func checkQRCodes() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let page = CapturePage(id: UUID(), recordID: UUID(), format: "jpg", createdAt: .now)
+        let link = "https://example.org/form?step=2#entry"
+        let note = "受付は2階です"
+        let sheet = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        var image = sheet
+        for (text, x, y) in [(link, 110, 710), (note, 740, 420), (link, 110, 90)] {
+            let generator = CIFilter.qrCodeGenerator()
+            generator.message = Data(text.utf8)
+            guard let code = generator.outputImage else { throw Failure.image }
+            let position = CGAffineTransform(translationX: CGFloat(x), y: CGFloat(y)).scaledBy(x: 10, y: 10)
+            image = code.transformed(by: position).composited(over: image)
+        }
+        guard let jpeg = SquarePhoto.encode(image, orientation: .up, preferHEIC: false) else { throw Failure.image }
+        try jpeg.write(to: url)
+        let reading = try await PageReader.read(page, at: url)
+        guard reading.qrCodes?.map(\.text) == [link, note],
+              reading.qrCodes?.first?.webURL?.absoluteString == link,
+              reading.qrCodes?.last?.webURL == nil else { throw Failure.image }
+        guard let rotated = SquarePhoto.encode(image, orientation: .right, preferHEIC: true) else { throw Failure.image }
+        try rotated.write(to: url)
+        let codes = try await PageReader.readQRCodes(at: url)
+        guard codes.count == 2, Set(codes.map(\.text)) == [link, note] else { throw Failure.orientation }
+        let plain = URL(fileURLWithPath: "webptest/fixtures/school.jpg")
+        guard try await PageReader.readQRCodes(at: plain).isEmpty else { throw Failure.image }
+        print("Verified QR links, Japanese text, duplicate removal, rotation and a photo without a QR code.")
     }
 
     static func checkSquarePhotos() async throws {

@@ -405,6 +405,11 @@ struct HomeView: View {
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     if let page = recent.pages.first(where: { $0.id == recentPageID }) {
+                        if page.qrCodes?.isEmpty == false {
+                            Button { show(.detail(id, page: page.id)) } label: {
+                                Image(systemName: "qrcode").iconTarget()
+                            }.accessibilityLabel("QRコードを確認")
+                        }
                         Button { sharePhoto(recent, page) } label: {
                             Image(systemName: "square.and.arrow.up").iconTarget()
                         }.accessibilityLabel("この写真を共有")

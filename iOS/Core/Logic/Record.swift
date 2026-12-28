@@ -28,6 +28,7 @@ struct CapturePage: Identifiable, Codable, Equatable, Sendable {
     var pending = true
     var failed = false
     var regions: [TextRegion]?
+    var qrCodes: [QRCode]?
 }
 
 enum Preparation: String, Codable, Sendable {

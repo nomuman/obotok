@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import ImageIO
 #if canImport(UIKit)
@@ -69,11 +70,43 @@ enum PageReader {
         }.value
     }
 
+    private static func detectQRCodes(in image: CGImage) throws -> [QRCode] {
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        let matches: [(bounds: CGRect, payload: String?)]
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            matches = (request.results ?? []).map { ($0.boundingBox, $0.payloadStringValue) }
+        } catch {
+            guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                            options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else { throw error }
+            matches = detector.features(in: CIImage(cgImage: image)).compactMap {
+                guard let feature = $0 as? CIQRCodeFeature else { return nil }
+                return (feature.bounds, feature.messageString)
+            }
+        }
+        var seen = Set<QRCode>()
+        return matches.sorted {
+            if $0.bounds.midY != $1.bounds.midY { return $0.bounds.midY > $1.bounds.midY }
+            return $0.bounds.midX < $1.bounds.midX
+        }.compactMap { $0.payload.flatMap(QRCode.init) }.filter { seen.insert($0).inserted }
+    }
+
+    private static func pageImage(at url: URL) throws -> CGImage {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = scaled(source, pixels: 3600) else { throw ArchiveError.unsupportedImage }
+        return image
+    }
+
+    static func readQRCodes(at url: URL) async throws -> [QRCode] {
+        try Task.checkCancellation()
+        return try autoreleasepool { try detectQRCodes(in: pageImage(at: url)) }
+    }
+
     static func read(_ page: CapturePage, at url: URL) async throws -> PageReading {
         try await Task.detached(priority: .utility) {
             try autoreleasepool {
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let image = scaled(source, pixels: 3600) else { throw ArchiveError.unsupportedImage }
+                let image = try pageImage(at: url)
                 let handler = VNImageRequestHandler(cgImage: image, options: [:])
                 let request = try recognize(handler)
                 var regions = [TextRegion]()
@@ -92,7 +125,7 @@ enum PageReader {
                     }
                 }
                 return PageReading(text: lines.map(\.text).joined(separator: "\n"), tags: tags, dates: dates,
-                                   regions: regions)
+                                   regions: regions, qrCodes: try? detectQRCodes(in: image))
             }
         }.value
     }

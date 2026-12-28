@@ -170,6 +170,7 @@ struct DetailView: View {
                     .padding(.bottom, 24)
                     .accessibilityLabel("写真を拡大").accessibilityValue(record.pagePosition(page))
                     VStack(alignment: .leading, spacing: 0) {
+                        PageQRCodes(page: page).id(page.id)
                         if dated {
                             notification(record, page)
                             Paper.rule.frame(height: 1).padding(.vertical, 20)
