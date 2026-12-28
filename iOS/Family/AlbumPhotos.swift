@@ -109,7 +109,10 @@ struct AlbumPhotos: View {
             if current == .active { Task { await reload() } }
         }
         .sheet(item: $selected) { post in
-            FamilyPreview(store: store, group: group, post: post, importPhoto: importPhoto) {
+            FamilyPreview(date: post.date, canDelete: group.owned || (post.mine && group.canSend),
+                          readPhoto: { try await store.read(post, in: group) },
+                          deletePhoto: { try await store.withdraw(post, in: group) },
+                          explain: AlbumIssue.explain, importPhoto: importPhoto) {
                 posts.removeAll { $0.id == post.id }
                 readings[post.id] = nil
                 failedReads.remove(post.id)
@@ -146,10 +149,12 @@ struct AlbumPhotos: View {
     }
 }
 
-private struct FamilyPreview: View {
-    let store: AlbumStore
-    let group: FamilyGroup
-    let post: FamilyPost
+struct FamilyPreview: View {
+    let date: Date
+    let canDelete: Bool
+    let readPhoto: @MainActor () async throws -> Data
+    let deletePhoto: @MainActor () async throws -> Void
+    let explain: (Error) -> String
     let importPhoto: FamilyImport?
     let withdrawn: () -> Void
 
@@ -171,7 +176,7 @@ private struct FamilyPreview: View {
                         .privacySensitive()
                     if let importPhoto, let bytes {
                         Button(imported ? "Obotokに保存しました" : "自分のObotokに保存") {
-                            perform {
+                            perform(failureMessage: HouseError.save.localizedDescription) {
                                 _ = try await importPhoto(bytes)
                                 imported = true
                             }
@@ -189,7 +194,7 @@ private struct FamilyPreview: View {
             }
             .font(.seed(.body))
             .padding(.vertical)
-            .navigationTitle(post.date.formatted(date: .abbreviated, time: .shortened))
+            .navigationTitle(date.formatted(date: .abbreviated, time: .shortened))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -198,7 +203,7 @@ private struct FamilyPreview: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("写真を送る", systemImage: "square.and.arrow.up") { exporting = true }
                         .disabled(image == nil || busy)
-                    if group.owned || (post.mine && group.canSend) {
+                    if canDelete {
                         Button("共有した写真を削除", systemImage: "trash", role: .destructive) { confirming = true }
                             .disabled(busy)
                     }
@@ -210,14 +215,14 @@ private struct FamilyPreview: View {
             .alert("共有した写真を削除しますか？", isPresented: $confirming) {
                 Button("共有した写真を削除", role: .destructive) {
                     perform {
-                        try await store.withdraw(post, in: group)
+                        try await deletePhoto()
                         withdrawn()
                         dismiss()
                     }
                 }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("参加者全員の画面からこの写真が消えます。各自が保存したコピーは残ります。")
+                Text("共有しているこの写真は全員の画面から消えます。各自のObotokに保存した写真は残ります。")
             }
         }
         .interactiveDismissDisabled(busy || zoomed)
@@ -228,20 +233,21 @@ private struct FamilyPreview: View {
     private func read() async {
         failure = nil
         do {
-            let data = try await store.read(post, in: group)
+            let data = try await readPhoto()
             guard let photo = UIImage(data: data) else { throw AlbumIssue.image }
             bytes = data
             image = photo
-        } catch { failure = AlbumIssue.explain(error) }
+        } catch AlbumIssue.image { failure = AlbumIssue.image.localizedDescription }
+        catch { failure = explain(error) }
     }
 
-    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+    private func perform(failureMessage: String? = nil, _ action: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy = true
         failure = nil
         Task { @MainActor in
             defer { busy = false }
-            do { try await action() } catch { failure = AlbumIssue.explain(error) }
+            do { try await action() } catch { failure = failureMessage ?? explain(error) }
         }
     }
 }

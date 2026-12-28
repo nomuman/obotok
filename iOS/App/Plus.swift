@@ -19,6 +19,7 @@ final class PlusStore: ObservableObject {
         await refresh()
         for await result in updates {
             guard !Task.isCancelled else { return }
+            guard result.unsafePayloadValue.productID == Self.productID else { continue }
             await accept(result)
         }
     }
@@ -108,6 +109,12 @@ final class PlusStore: ObservableObject {
 struct PlusView: View {
     var record: CaptureRecord?
     @EnvironmentObject private var plus: PlusStore
+    @ObservedObject private var family = HouseStore.shared
+    private var canExport: Bool { plus.unlocked || family.canExport }
+    private var accessLabel: String {
+        if plus.unlocked { return "購入済み" }
+        return family.paid ? "家族プランで利用中" : "家族プランの保存期間中です"
+    }
     @State private var file: PlusFile?
     @State private var exporting = false
     @State private var preparing = false
@@ -126,10 +133,10 @@ struct PlusView: View {
                     benefit(.pocketText, "読み取った文字を保存", "全ページの文字を1つのテキストファイルにまとめます。メモなどのアプリで開けます。")
                 }
                 .padding(20).background(Paper.sheet, in: RoundedRectangle(cornerRadius: 17))
-                if plus.unlocked {
-                    Label("購入済み", systemImage: "checkmark.circle.fill").font(.seed(.headline))
+                if canExport {
+                    Label(accessLabel, systemImage: "checkmark.circle.fill").font(.seed(.headline))
                     if let record {
-                        Text("全\(record.pages.count)ページを書き出します。ファイルは暗号化されません。読み取った文字は原本と見比べてください。")
+                        Text("全\(record.pages.count)ページを書き出します。ファイルは暗号化されません。読み取った文字に間違いがないか、写真と見比べてください。")
                         Button("PDFを保存") { prepare(record, type: .pdf) }.buttonStyle(PaperButton())
                         Button("テキストを保存") { prepare(record, type: .plainText) }
                             .buttonStyle(PaperButton(outlined: true))
@@ -142,9 +149,9 @@ struct PlusView: View {
                     if preparing { ProgressView("ファイルを作成中") }
                     if let notice { Text(notice) }
                 } else {
-                    Text("撮影・検索・期限通知・共有・暗号化バックアップは無料で使えます。")
+                    Text("撮影、検索、期限の通知、24時間有効な共有コード、暗号化したバックアップの作成は無料です。")
                         .font(.seed(.callout)).foregroundStyle(Paper.soft)
-                    Text("一度の購入で利用できます。自動更新はありません。").font(.seed(.subheadline))
+                    Text("Plusは個人用で、購入は1回だけです。クラウドへの保存は含まれません。家族プランでもPDFとテキストを書き出せます。").font(.seed(.subheadline))
                     if let product = plus.product {
                         Button("\(product.displayPrice) で購入する") { Task { await plus.purchase() } }.buttonStyle(PaperButton())
                     } else if !plus.busy {
@@ -181,14 +188,14 @@ struct PlusView: View {
     }
 
     private func prepare(_ record: CaptureRecord, type: UTType) {
-        guard plus.unlocked, !preparing else { return }
+        guard canExport, !preparing else { return }
         preparing = true
         notice = nil
         Task {
             defer { preparing = false }
             do {
                 let document = try await PlusFile.make(record.pages, type: type)
-                guard plus.unlocked else { return }
+                guard canExport else { return }
                 file = document
                 exporting = true
             } catch { notice = "ファイルを作れませんでした。すべてのページの写真が開けるか確認してください。" }

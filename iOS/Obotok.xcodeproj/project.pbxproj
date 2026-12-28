@@ -394,6 +394,41 @@
 			path = "Family/FamilyStore.swift";
 			sourceTree = SOURCE_ROOT;
 		};
+		62D59B8D5654C606002315C7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HouseKeys.swift;
+			path = "Family/HouseKeys.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		EE295682C1CB993BEFCEF0B1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HouseClient.swift;
+			path = "Family/HouseClient.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		A53C000F0132CC424815570E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HouseStore.swift;
+			path = "Family/HouseStore.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		BF5E245D025FD1D865254F28 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HouseView.swift;
+			path = "Family/HouseView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		F9E1972E5A8ECB3046822725 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HousePhotos.swift;
+			path = "Family/HousePhotos.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		43A50880992186B1FE90D1D6 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -658,6 +693,11 @@
 				CCF06E5525E4B73194343B3B,
 				8D650037E9C37DFBE923EBF9,
 				E1A3E994F768492B513997F4,
+				62D59B8D5654C606002315C7,
+				EE295682C1CB993BEFCEF0B1,
+				A53C000F0132CC424815570E,
+				BF5E245D025FD1D865254F28,
+				F9E1972E5A8ECB3046822725,
 				43A50880992186B1FE90D1D6,
 			);
 			sourceTree = "<group>";
@@ -927,6 +967,26 @@
 			isa = PBXBuildFile;
 			fileRef = E1A3E994F768492B513997F4;
 		};
+		6B3BB27FD243C8EC8E214745 = {
+			isa = PBXBuildFile;
+			fileRef = 62D59B8D5654C606002315C7;
+		};
+		C2D514598527D920BEA4C54E = {
+			isa = PBXBuildFile;
+			fileRef = EE295682C1CB993BEFCEF0B1;
+		};
+		883069EBB19F6E9E204F13D0 = {
+			isa = PBXBuildFile;
+			fileRef = A53C000F0132CC424815570E;
+		};
+		16125F6EB257841438984E82 = {
+			isa = PBXBuildFile;
+			fileRef = BF5E245D025FD1D865254F28;
+		};
+		BBD5E6E540070E786184DA74 = {
+			isa = PBXBuildFile;
+			fileRef = F9E1972E5A8ECB3046822725;
+		};
 		0407F0F5D25E89940CC373B3 = {
 			isa = PBXBuildFile;
 			fileRef = 43A50880992186B1FE90D1D6;
@@ -1005,6 +1065,11 @@
 				A140FC7945D30CEBC2E4676C,
 				197A4CEF87C5EBF0B188668C,
 				3BE1EB49D26F8272314E0116,
+				6B3BB27FD243C8EC8E214745,
+				C2D514598527D920BEA4C54E,
+				883069EBB19F6E9E204F13D0,
+				16125F6EB257841438984E82,
+				BBD5E6E540070E786184DA74,
 				0407F0F5D25E89940CC373B3,
 				1CB2ECA717F0D8EB7C3DE865,
 				C06EB4F8C05A568414030272,

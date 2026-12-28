@@ -39,6 +39,7 @@ struct FamilyView: View {
     @State private var retryID = UUID()
     @State private var operationFailure: String?
     @ObservedObject private var albums = AlbumStore.shared
+    @ObservedObject private var home = HouseStore.shared
     @State private var inviting: FamilyGroup?
     @State private var posted = Set<CKRecordZone.ID>()
     @State private var activity: String?
@@ -122,9 +123,9 @@ struct FamilyView: View {
                     Button("キャンセル", role: .cancel) {}
                 } message: {
                     if replacingID != nil {
-                        Text("前の送信が成功していた場合、暗号化した写真がCloudflareに二重に保存されます。それぞれ送信から24時間は取り消せません。相手が保存したコピーは残ります。")
+                        Text("前の送信が成功していた場合、暗号化した写真がCloudflareに二重に保存されます。それぞれ送信から24時間は取り消せません。相手が保存した写真は残ります。")
                     } else {
-                        Text("写真を暗号化してCloudflareに送ります。共有コードは24時間後に失効し、途中で取り消せません。相手が保存したコピーは残ります。")
+                        Text("写真を暗号化してCloudflareに送ります。共有コードは24時間後に失効し、途中で取り消せません。相手が保存した写真は残ります。")
                     }
                 }
             Link("共有とプライバシー", destination: ObotokPages.privacy)
@@ -139,6 +140,10 @@ struct FamilyView: View {
                 .accessibilityAddTraits(.updatesFrequently)
         } else {
             if let operationFailure { Text(operationFailure).foregroundStyle(Paper.danger) }
+            if home.canPost {
+                HouseSendButton(selection: selection, compact: false)
+                    .disabled(prepared?.id != selection.id)
+            }
             ForEach(albums.destinations) { album in
                 let done = posted.contains(album.id)
                 Button { add(to: album) } label: {

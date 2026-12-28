@@ -41,7 +41,7 @@ Dir.mktmpdir('ObotokReminder') do |dir|
            '-destination', "id=#{phone}", '-parallel-testing-enabled', 'NO']
   system(*build, 'build-for-testing', exception: true)
   navigation = %w[
-    testCorrectFamilyCodeAndBrowse testResumeAddingPage
+    testFamilyPlanInvitationAndRecovery testCorrectFamilyCodeAndBrowse testResumeAddingPage
     testDocumentHome testFirstTapAfterClosingCameraReachesHome testThemeSelectionPersists
     testSearchAndCancelShare testEditFromSearchWithoutLeavingResults
     testZoomedPhotoPansBeforeSwipeBack testPullDownPhotoCancelsOrReturnsToSamePosition testPinchStaysInPhoto

@@ -32,3 +32,4 @@ __pycache__/
 .wrangler/
 .dev.vars*
 backend/wrangler.local.jsonc
+backend/family/node_modules/

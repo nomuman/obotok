@@ -22,7 +22,7 @@ app.build_configurations.each do |config|
 end
 target = project.new_target(:unit_test_bundle, 'PlusChecks', :ios, '18.0', nil, :swift)
 target.add_dependency(app)
-target.add_file_references(%w[PlusChecks ArchiveStoreChecks CameraChecks].map { |name| project.main_group.new_file("Tests/#{name}.swift") })
+target.add_file_references(%w[PlusChecks ArchiveStoreChecks CameraChecks HouseAppChecks].map { |name| project.main_group.new_file("Tests/#{name}.swift") })
 target.resources_build_phase.add_file_reference(project.main_group.new_file('Tests/Plus.storekit'))
 target.build_configurations.each do |config|
   config.build_settings.merge!('GENERATE_INFOPLIST_FILE' => 'YES', 'SWIFT_VERSION' => '5.0',
@@ -38,4 +38,4 @@ scheme.add_test_target(target)
 scheme.set_launch_target(app)
 scheme.save_as(project.path, 'PlusChecks')
 exec('xcodebuild','-jobs','2','-project',project_path,'-scheme','PlusChecks','-configuration','Debug',
-     '-derivedDataPath',File.join(dir,'Derived'),'-destination',"id=#{phone}",'-parallel-testing-enabled','NO',ENV.fetch('PLUS_ACTION','test'))
+     '-derivedDataPath',File.join(dir,'Derived'),'-destination',"id=#{phone}",'-parallel-testing-enabled','NO','OBOTOK_SHARE_HOST=',ENV.fetch('PLUS_ACTION','test'))

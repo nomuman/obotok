@@ -71,7 +71,7 @@ private struct BackupSelection: View {
                         Text("この記録には暗号化できるページがありません。")
                     }
                     if parts.contains(where: { $0.kind == .original || $0.kind == .unavailable }) {
-                        Text("元の記録は削除しないでください。暗号化できないページの元画像をコピーしたら、保存先で開けるか確認してください。")
+                        Text("Obotokの記録は削除しないでください。暗号化せずに保存した写真は、保存先で開けるか確認してください。")
                     }
                 } footer: {
                     Text("1ファイルにつき40ページ、合計40 MBまでです。16 MBを超える写真は1枚ずつ、41,943,040バイトまで暗号化できます。")
@@ -81,11 +81,11 @@ private struct BackupSelection: View {
                         switch part.kind {
                         case .original:
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("\(part.title)は画像の容量、画素数、形式のいずれかが原因で暗号化できません。")
+                                Text("\(part.title)は写真の容量、画素数、形式のいずれかが原因で暗号化できません。")
                                 OriginalCopyButton(image: images[part.id], number: part.id + 1) { progress.invalidate($0) }
                             }
                         case .unavailable:
-                            Text("\(part.title)の画像を確認できません。ロックを解除して開き直してください。")
+                            Text("\(part.title)の写真を確認できません。iPhoneのロックを解除して、もう一度開いてください。")
                         case .standard, .large:
                             Button {
                                 selected = part
@@ -141,24 +141,24 @@ private struct OriginalCopyButton: View {
     @State private var message: String?
 
     var body: some View {
-        Button("\(number)ページ目の元画像をコピー") { confirming = true }
+        Button("\(number)ページ目の写真を暗号化せずに保存") { confirming = true }
             .buttonStyle(.borderless)
-            .confirmationDialog("暗号化せずに元画像をコピーしますか？", isPresented: $confirming, titleVisibility: .visible) {
-                Button("暗号化せずに保存先を選ぶ") {
+            .confirmationDialog("この写真を暗号化せずに保存しますか？", isPresented: $confirming, titleVisibility: .visible) {
+                Button("保存先を選ぶ") {
                     message = nil
                     if (try? BackupPages.byteCount(image)) != nil { choosing = true }
-                    else { message = "元画像を開けません。ロックを解除してもう一度お試しください。" }
+                    else { message = "写真を開けませんでした。iPhoneのロックを解除して、もう一度開いてください。" }
                 }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("「ファイル」で選んだ場所に元画像をコピーします。位置情報や撮影日時が含まれる場合があります。復元キーなしで開けます。")
+                Text("「ファイル」で選んだ場所に写真を保存します。復元キーなしで開けます。位置情報や撮影日時が含まれる場合があります。")
             }
             .sheet(isPresented: $choosing) {
                 OriginalCopyPicker(image: image) { destination in
                     choosing = false
                     if let destination {
                         onCopy?(destination)
-                        message = "\(number)ページ目を暗号化せずにコピーしました。元の記録を削除せず、保存先で画像が開けるか確認してください。"
+                        message = "\(number)ページ目の写真を暗号化せずに保存しました。Obotokの記録は削除せず、保存先で写真を開けるか確認してください。"
                     }
                 }
                 .privacyCover()
@@ -285,9 +285,9 @@ private struct BackupView: View {
     @ViewBuilder private func export(_ source: ExportRange) -> some View {
         Section {
             if source.split {
-                Text("\(source.part.title)の元画像を1つのファイルにまとめます。")
+                Text("\(source.part.title)の写真を1つのファイルにまとめます。")
             } else {
-                Text("この記録の元画像\(source.images.count)枚を1つのファイルにまとめます。")
+                Text("この記録の写真\(source.images.count)枚を1つのファイルにまとめます。")
             }
             if source.part.kind == .large {
                 Text("16 MBを超える写真のため、新しい形式で1枚だけ保存します。復元先のObotokもこのバージョン以降に更新してください。")
@@ -321,7 +321,7 @@ private struct BackupView: View {
                     Text("ファイルを保存しました。")
                     Button("保存したファイルを選んで確認") { message = nil; choosing = true }
                 } footer: {
-                    Text("紙の原本が必要かは発行元に確認してください。")
+                    Text("紙の書類を残す必要があるか、発行元に確認してください。")
                 }
             } else {
                 Button("ファイルに保存") { message = nil; reveal = false; exporting = true }
@@ -329,7 +329,7 @@ private struct BackupView: View {
             }
         } else if !busy {
             Button("もう一度暗号化する") { prepare(source) }
-            Section("元画像だけを保存する場合") {
+            Section("暗号化せずに1枚ずつ保存") {
                 ForEach(source.images.indices, id: \.self) { index in
                     OriginalCopyButton(image: source.images[index], number: source.part.id + index + 1, onCopy: onCopy)
                 }
@@ -377,7 +377,7 @@ private struct BackupView: View {
         } header: {
             Text("ファイルから開いた写真")
         } footer: {
-            Text("写真を開けても、紙の原本が必要な場合があります。処分する前に発行元に確認してください。")
+            Text("すべてのページが読めるか確認してください。紙の書類を捨てる前に、写真だけでよいか発行元に確かめてください。")
         }
         .task(id: index) { await showPage() }
 
@@ -401,7 +401,7 @@ private struct BackupView: View {
     }
 
     private func prepare(_ source: ExportRange) {
-        perform(failure: "暗号化できませんでした。元の写真が開けるか確認してください。") {
+        perform(failure: "暗号化できませんでした。Obotokでこの記録の写真が開けるか確認してください。") {
             let result = try await SealedBackup.create(from: source.images)
             key = result.recovery
             document = result.document

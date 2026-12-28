@@ -103,7 +103,7 @@ struct DetailView: View {
                 }
             }
             Button("キャンセル", role: .cancel) {}
-        } message: { Text("この記録の全ページと通知が消えます。元に戻せません。相手が保存したコピーは残ります。") }
+        } message: { Text("この記録の全ページと通知が消えます。元に戻せません。共有相手が保存した写真は残ります。") }
     }
 
     private func usesPhotoTitle(_ record: CaptureRecord, _ page: CapturePage) -> Bool {

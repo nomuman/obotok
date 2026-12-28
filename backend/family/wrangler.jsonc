@@ -1,0 +1,71 @@
+{
+  "name": "obotok-family",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "obotok-family-private"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "HOUSES",
+        "class_name": "House"
+      },
+      {
+        "name": "PLANS",
+        "class_name": "Plan"
+      },
+      {
+        "name": "BUDGET",
+        "class_name": "Budget"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "House",
+        "Plan",
+        "Budget"
+      ]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "ENROLL",
+      "namespace_id": "685242282",
+      "simple": {
+        "limit": 15,
+        "period": 60
+      }
+    },
+    {
+      "name": "WRITES",
+      "namespace_id": "685242283",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "READS",
+      "namespace_id": "685242284",
+      "simple": {
+        "limit": 300,
+        "period": 60
+      }
+    }
+  ]
+}

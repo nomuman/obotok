@@ -5,6 +5,8 @@ struct AlbumsView: View {
     let importPhoto: FamilyImport
     let open: (Destination) -> Void
     @ObservedObject private var store = AlbumStore.shared
+    @ObservedObject private var home = HouseStore.shared
+    @State private var showICloud = AlbumStore.shared.enabled
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var managing: FamilyGroup?
@@ -14,8 +16,28 @@ struct AlbumsView: View {
     @State private var busy = false
     @State private var message: String?
 
+    private var familyAction: String {
+        if home.canPost { return "家族の写真を見る・追加する" }
+        if home.canExport { return "家族の写真を見る・保存する" }
+        return home.member == nil ? "招待コードで参加・家族を作る" : "メンバーや契約を確認する"
+    }
+
     var body: some View {
         List {
+            Section {
+                NavigationLink {
+                    HouseView(importPhoto: importPhoto)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        PaperLabel(title: "家族プラン", icon: .pocketFamily, size: 38)
+                            .font(.seed(.headline, weight: .bold))
+                        Text(familyAction)
+                            .font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+                    }.padding(.vertical, 3)
+                }
+            } footer: {
+                Text("選んだ写真だけを暗号化して共有します。1人の契約で6人まで使えます。保存容量は合計2GBです。")
+            }
             if let invite = store.invitation {
                 Section {
                     Text((invite.share[CKShare.SystemFieldKey.title] as? String) ?? "共有アルバム")
@@ -25,76 +47,20 @@ struct AlbumsView: View {
                 } header: {
                     Text(invite.ownerIdentity.nameComponents?.givenName.map { "\($0)さんからの招待" } ?? "アルバムへの招待")
                 } footer: {
-                    Text("iCloudの名前がほかの参加者に表示されることがあります。手元の写真は送られません。")
+                    Text("iCloudの名前がほかの参加者に表示されることがあります。参加しても写真は送られません。")
                 }
             }
-            Section {
-                Button {
-                    perform {
-                        let created = try await store.createGroup()
-                        managing = created
-                    }
-                } label: {
-                    PaperLabel(title: "アルバムを作って招待", icon: .pocketInvite, size: 38)
-                }
-                .disabled(store.loading || store.failure != nil)
-                if store.loading && store.albums.isEmpty {
-                    ProgressView("アルバムを確認中")
-                } else if let failure = store.failure {
-                    Text(failure).font(.seed(.callout)).foregroundStyle(.secondary)
-                    Button { Task { await store.refresh() } } label: {
-                        PaperLabel(title: "再読み込み", icon: .pocketRetry, size: 26)
+            if !showICloud {
+                Section {
+                    Button("iCloudアルバムを開く", systemImage: "icloud") {
+                        showICloud = true
+                        Task { await store.refresh() }
                     }
                 }
-                ForEach(store.albums) { group in
-                    HStack {
-                        NavigationLink {
-                            AlbumPhotos(store: store, group: group, importPhoto: importPhoto)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(group.name).font(.seed(.headline))
-                                Text("\(group.status) ・\(group.id.zoneName.suffix(4))")
-                                    .font(.seed(.footnote)).foregroundStyle(.secondary)
-                            }
-                        }
-                        Menu {
-                            if group.share != nil {
-                                Button(group.owned ? "招待・メンバー管理" : "共有の設定", systemImage: "person.2") {
-                                    managing = group
-                                }
-                                if group.owned {
-                                    Button("名前を変更", systemImage: "pencil") {
-                                        title = group.name
-                                        renaming = group
-                                    }
-                                }
-                            } else {
-                                Button("アルバムを削除", systemImage: "trash", role: .destructive) { retired = group }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
-                        }.buttonStyle(.borderless).accessibilityLabel("\(group.name)の設定")
-                    }
-                }
-            } header: {
-                Text("共有アルバム")
-            } footer: {
-                Text("選んだ写真だけを作成者のiCloudに保存します。あとから参加した人も写真を見たり保存したりできます。作成日が入ったアルバム名は変更できます。")
+            } else {
+                iCloudAlbums
             }
-            Section {
-                NavigationLink {
-                    FamilyReceiver(importPhoto: importPhoto, open: open)
-                } label: {
-                    PaperLabel(title: "コードで写真を受け取る", icon: .pocketLetter, size: 36)
-                }
-                Button { open(.archive) } label: {
-                    PaperLabel(title: "撮ったものを見る", icon: .pocketTray, size: 36)
-                }
-            } header: {
-                Text("1枚だけ共有")
-            } footer: {
-                Text("送る写真を一覧で開き、右上の「…」から共有します。共有コードは作成から24時間有効です。")
-            }
+            shortShare
         }
         .scrollContentBackground(.hidden)
         .background(Paper.page)
@@ -104,10 +70,13 @@ struct AlbumsView: View {
         .disabled(busy)
         .overlay { if busy { ProgressView() } }
         .interactiveDismissDisabled(busy)
-        .refreshable { await store.refresh() }
-        .task { await store.refresh() }
+        .refreshable {
+            await home.refresh()
+            if showICloud { await store.refresh() }
+        }
+        .task { if showICloud { await store.refresh() } }
         .onChange(of: phase) { _, phase in
-            if phase == .active && managing == nil && !busy { Task { await store.refresh() } }
+            if phase == .active && showICloud && managing == nil && !busy { Task { await store.refresh() } }
         }
         .sheet(item: $managing, onDismiss: { Task { await store.refresh() } }) { group in
             if let share = group.share, let container = try? store.container() {
@@ -128,8 +97,81 @@ struct AlbumsView: View {
         .alert("共有を終了したアルバムを削除しますか？", isPresented: presented($retired), presenting: retired) { group in
             Button("アルバムを削除", role: .destructive) { perform { try await store.eraseRetiredGroup(group) } }
             Button("キャンセル", role: .cancel) {}
-        } message: { group in Text("「\(group.name)」の写真をすべてiCloudから削除します。各自が保存したコピーは残ります。") }
+        } message: { group in Text("「\(group.name)」の写真をすべてiCloudから削除します。各自のObotokに保存した写真は残ります。") }
         .noticeAlert($message)
+    }
+
+    @ViewBuilder private var iCloudAlbums: some View {
+        Section {
+            Button {
+                perform {
+                    let created = try await store.createGroup()
+                    managing = created
+                }
+            } label: {
+                PaperLabel(title: "アルバムを作って招待", icon: .pocketInvite, size: 38)
+            }
+            .disabled(store.loading || store.failure != nil)
+            if store.loading && store.albums.isEmpty {
+                ProgressView("アルバムを確認中")
+            } else if let failure = store.failure {
+                Text(failure).font(.seed(.callout)).foregroundStyle(.secondary)
+                Button { Task { await store.refresh() } } label: {
+                    PaperLabel(title: "再読み込み", icon: .pocketRetry, size: 26)
+                }
+            }
+            ForEach(store.albums) { group in
+                HStack {
+                    NavigationLink {
+                        AlbumPhotos(store: store, group: group, importPhoto: importPhoto)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(group.name).font(.seed(.headline))
+                            Text("\(group.status) ・\(group.id.zoneName.suffix(4))")
+                                .font(.seed(.footnote)).foregroundStyle(.secondary)
+                        }
+                    }
+                    Menu {
+                        if group.share != nil {
+                            Button(group.owned ? "招待・メンバー管理" : "共有の設定", systemImage: "person.2") {
+                                managing = group
+                            }
+                            if group.owned {
+                                Button("名前を変更", systemImage: "pencil") {
+                                    title = group.name
+                                    renaming = group
+                                }
+                            }
+                        } else {
+                            Button("アルバムを削除", systemImage: "trash", role: .destructive) { retired = group }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                    }.buttonStyle(.borderless).accessibilityLabel("\(group.name)の設定")
+                }
+            }
+        } header: {
+            Text("iCloudアルバム")
+        } footer: {
+            Text("選んだ写真だけを作成者のiCloudに保存します。あとから参加した人も写真を見たり保存したりできます。作成日が入ったアルバム名は変更できます。")
+        }
+    }
+
+    @ViewBuilder private var shortShare: some View {
+        Section {
+            NavigationLink {
+                FamilyReceiver(importPhoto: importPhoto, open: open)
+            } label: {
+                PaperLabel(title: "コードで写真を受け取る", icon: .pocketLetter, size: 36)
+            }
+            Button { open(.archive) } label: {
+                PaperLabel(title: "撮ったものを見る", icon: .pocketTray, size: 36)
+            }
+        } header: {
+            Text("1枚だけ共有")
+        } footer: {
+            Text("送る写真を一覧で開き、右上の「…」から共有します。共有コードは作成から24時間有効です。")
+        }
     }
 
     private func presented<T>(_ item: Binding<T?>) -> Binding<Bool> {

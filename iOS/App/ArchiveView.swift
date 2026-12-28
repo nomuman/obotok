@@ -370,7 +370,7 @@ struct ArchiveView<Actions: View>: View {
     @ViewBuilder private var empty: some View {
         if store.records.isEmpty {
             ArchivePrompt(image: .photoBuddy, title: "まだ写真がありません",
-                          message: "おたよりを撮るか、手元の写真を取り込んでください。",
+                          message: "おたよりを撮るか、iPhoneの「写真」から取り込んでください。",
                           button: "写真を取り込む", icon: PaperIcon(.pocketPhotos, size: 26)) {
                 clearFilters()
                 importPhotos()
@@ -539,7 +539,7 @@ struct SettingsView: View {
                     RestoreButton()
                     Text("Obotokの記録はiPhoneのバックアップに含まれません。アプリを削除すると記録も消えます。")
                         .font(.seed(.subheadline))
-                    Text("共有コードは作成から24時間有効です。元の写真を削除しても、相手が保存したコピーは残ります。")
+                    Text("共有コードは作成から24時間有効です。自分の記録を削除しても、相手が保存した写真は残ります。")
                         .font(.seed(.subheadline))
                 }
                 Section {

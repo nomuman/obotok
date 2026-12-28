@@ -25,6 +25,7 @@ struct AppleChecks {
         try await checkSquarePhotos()
         try await checkQRCodes()
         try await BackupChecks.run()
+        try HouseChecks.run()
         let sources = ["school", "food"].map { URL(fileURLWithPath: "webptest/fixtures/" + $0 + ".jpg") }
         let expected = try sources.map { try Data(contentsOf: $0) }
         let first = try await SealedBackup.create(from: sources)

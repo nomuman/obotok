@@ -60,6 +60,7 @@ struct ObotokApp: App {
                 .environmentObject(plus)
                 #if !OBOTOK_PURCHASE_TESTS
                 .task { await plus.observe() }
+                .task { await HouseStore.shared.observe() }
                 #endif
                 .font(.seed(.body))
                 .tint(Paper.tint)
@@ -227,7 +228,10 @@ struct HomeView: View {
                 loadFailed = false
             }
             #if !OBOTOK_PURCHASE_TESTS
-            if phase == .active { Task { await plus.refresh() } }
+            if phase == .active {
+                Task { await plus.refresh() }
+                Task { await HouseStore.shared.refresh() }
+            }
             #endif
         }
         .onOpenURL(perform: route)

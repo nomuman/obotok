@@ -133,6 +133,48 @@ final class ReminderProbe: XCTestCase {
     }
 
     @MainActor
+    func testFamilyPlanInvitationAndRecovery() {
+        continueAfterFailure = false
+        let app = launch(entry: "family")
+        defer { app.terminate() }
+        let plan = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "家族プラン")).firstMatch
+        XCTAssertTrue(plan.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        plan.tap()
+        let join = app.buttons["招待コードで参加"]
+        XCTAssertTrue(join.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(app.staticTexts["家族と写真を共有する"].exists)
+        join.tap()
+        let code = app.secureTextFields.firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        XCTAssertEqual(code.label, "OF1で始まる招待コード")
+        XCTAssertFalse(app.buttons["この家族に参加"].isEnabled)
+        code.tap()
+        code.typeText("OF1")
+        XCTAssertEqual(code.label, "OF1で始まる招待コード")
+        app.navigationBars["招待で参加"].buttons["閉じる"].tap()
+        XCTAssertTrue(code.waitForNonExistence(timeout: 5))
+        let create = app.buttons["家族を作る"]
+        XCTAssertTrue(create.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        create.tap()
+        let details = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "写真は送信しません。登録は無料です。")).firstMatch
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        app.buttons["キャンセル"].tap()
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+        let recover = app.buttons["作成者として復帰"]
+        if !recover.isHittable { app.swipeUp() }
+        XCTAssertTrue(recover.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        recover.tap()
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        XCTAssertEqual(code.label, "OR1で始まる復帰コード")
+        XCTAssertFalse(app.buttons["確認番号を表示"].isEnabled)
+        code.tap()
+        code.typeText("OR1")
+        XCTAssertEqual(code.label, "OR1で始まる復帰コード")
+        app.navigationBars["作成者として復帰"].buttons["閉じる"].tap()
+        XCTAssertTrue(code.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCorrectFamilyCodeAndBrowse() {
         continueAfterFailure = false
         let app = launch(entry: "family")

@@ -1,8 +1,9 @@
 import SwiftUI
 
 enum ObotokPages {
-    static let privacy = URL(string: "https://github.com/nomuman/obotok/blob/main/docs/privacy.md")!
-    static let support = URL(string: "https://github.com/nomuman/obotok/blob/main/docs/support.md")!
+    static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+    static let privacy = HouseClient.origin?.appendingPathComponent("privacy") ?? URL(string: "https://github.com/nomuman/obotok/blob/main/docs/privacy.md")!
+    static let support = HouseClient.origin?.appendingPathComponent("support") ?? URL(string: "https://github.com/nomuman/obotok/blob/main/docs/support.md")!
 }
 
 struct Welcome: View {

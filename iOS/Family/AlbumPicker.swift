@@ -5,6 +5,7 @@ struct QuickAlbums: View {
     let selection: FamilySelection
     @State private var message: String?
     @ObservedObject private var store = AlbumStore.shared
+    @ObservedObject private var home = HouseStore.shared
     @State private var posted = Set<CKRecordZone.ID>()
 
     var body: some View {
@@ -12,9 +13,10 @@ struct QuickAlbums: View {
             Text(message).font(.seed(.footnote)).padding(8)
         } else if store.sending {
             ProgressView("アルバムに追加中").tint(.white).padding(8)
-        } else if !store.favorites.isEmpty {
+        } else if !store.favorites.isEmpty || home.canPost {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
+                    if home.canPost { HouseSendButton(selection: selection, compact: true) }
                     ForEach(store.favorites) { album in
                         let done = posted.contains(album.id)
                         Button {
@@ -45,8 +47,9 @@ struct QuickAlbums: View {
 }
 
 struct AlbumPicker: View {
-    let group: FamilyGroup
+    let group: FamilyGroup?
     let existing: Set<String>
+    @ObservedObject private var home = HouseStore.shared
     @EnvironmentObject private var archive: ArchiveStore
     @Environment(\.dismiss) private var dismiss
     @State private var selected = [FamilySelection]()
@@ -72,7 +75,8 @@ struct AlbumPicker: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 102), spacing: 8)], spacing: 12) {
                     ForEach(pages, id: \.0.id) { page, item in
                         let index = selected.firstIndex(where: { $0.id == item.id })
-                        let shared = existing.contains(page.id.uuidString) || sent.contains(page.id)
+                        let key = group != nil ? page.id.uuidString : home.identifier(page.id)
+                        let shared = existing.contains(key ?? "") || sent.contains(page.id)
                         Button {
                             if let index { selected.remove(at: index) } else { selected.append(item) }
                         } label: {
@@ -101,14 +105,16 @@ struct AlbumPicker: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .searchable(text: $query, prompt: "手元の写真を探す")
+            .searchable(text: $query, prompt: "自分のObotokから探す")
             .background(Paper.page)
-            .navigationTitle(group.name).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(group?.name ?? "家族の写真").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("閉じる") { dismiss() } }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if let message { Text(message).foregroundStyle(Paper.danger) }
-                    Text("写真に写った名前や住所は、あとから参加する人を含め全員に見えます。")
+                    Text(group == nil
+                         ? "選んだ写真を縮小し、暗号化してCloudflareに保存します。写真に写った名前や住所は、あとから参加する人を含め家族全員に見えます。"
+                         : "写真に写った名前や住所は、あとから参加する人を含め全員に見えます。")
                         .font(.seed(.footnote)).foregroundStyle(Paper.soft)
                     Button(progress ?? "\(selected.count)枚を追加", action: send)
                         .buttonStyle(PaperButton()).disabled(selected.isEmpty)
@@ -128,11 +134,16 @@ struct AlbumPicker: View {
             for (i, item) in batch.enumerated() {
                 progress = "追加中　\(i + 1) / \(batch.count)"
                 do {
-                    try await AlbumStore.shared.add(item, to: group)
+                    if let group {
+                        try await AlbumStore.shared.add(item, to: group)
+                    } else {
+                        try await home.add(item)
+                    }
                     sent.insert(item.id)
                     selected.removeAll { $0.id == item.id }
                 } catch {
-                    message = "\(batch.count)枚のうち\(i)枚を追加しました。\(AlbumIssue.explain(error))"
+                    let detail = group == nil ? HouseError.explain(error) : AlbumIssue.explain(error)
+                    message = i == 0 ? detail : "\(batch.count)枚のうち\(i)枚を追加しました。\(detail)"
                     return
                 }
             }

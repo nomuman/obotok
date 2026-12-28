@@ -8,7 +8,7 @@
       "internalID" : "6852633596",
       "localizations" : [
         {
-          "description" : "ひとつの記録の全ページをPDFにまとめ、読み取った文字をテキストで書き出せます。",
+          "description" : "記録の全ページを1つのPDFにまとめたり、読み取った文字をテキストで保存したりできます。",
           "displayName" : "Obotok Plus",
           "locale" : "ja"
         }
@@ -24,6 +24,65 @@
     "_storefront" : "JPN",
     "_storeKitErrors" : []
   },
-  "subscriptionGroups" : [],
+  "subscriptionGroups" : [
+    {
+      "id" : "10000001",
+      "localizations" : [
+        {
+          "locale" : "ja",
+          "displayName" : "Obotok 家族プラン",
+          "description" : "Obotok 家族プラン",
+          "customAppName" : ""
+        }
+      ],
+      "name" : "Obotok Family",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "200",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "9000000001",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "写真を暗号化して最大6人で共有します。保存容量は合計2GBで、全員がPDFとテキストを書き出せます。",
+              "displayName" : "家族プラン（月額）",
+              "locale" : "ja"
+            }
+          ],
+          "productID" : "jp.nomuman.obotok.family.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Obotok Family Monthly",
+          "subscriptionGroupID" : "10000001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "1800",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "9000000002",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "写真を暗号化して最大6人で共有します。保存容量は合計2GBで、全員がPDFとテキストを書き出せます。",
+              "displayName" : "家族プラン（年額）",
+              "locale" : "ja"
+            }
+          ],
+          "productID" : "jp.nomuman.obotok.family.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Obotok Family Yearly",
+          "subscriptionGroupID" : "10000001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
+  ],
   "version" : { "major" : 3, "minor" : 0 }
 }
