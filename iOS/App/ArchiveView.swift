@@ -112,6 +112,7 @@ struct ArchivePrompt<Icon: View>: View {
         case deskCalendar = "DeskCalendar"
     }
 
+    @Environment(\.appTheme) private var theme
     let image: Illustration
     let title: String
     let message: String
@@ -132,15 +133,15 @@ struct ArchivePrompt<Icon: View>: View {
         let tight = compact || typeSize.isAccessibilitySize
         VStack(spacing: 0) {
             if !compact && typeSize < .accessibility4 {
-                Image(decorative: image.rawValue).resizable().scaledToFit()
+                Image(decorative: theme.asset(image.rawValue)).resizable().scaledToFit()
                     .frame(height: typeSize.isAccessibilitySize ? 90 : 164)
-                    .shadow(color: Paper.print.opacity(0.16), radius: 9, x: 2, y: 8)
+                    .shadow(color: Paper.print.color(for: theme).opacity(0.16), radius: 9, x: 2, y: 8)
                     .allowsHitTesting(false).accessibilityHidden(true)
                     .padding(.bottom, 22)
             }
             HStack(spacing: 8) {
                 if compact && !typeSize.isAccessibilitySize {
-                    Image(decorative: image.rawValue).resizable().scaledToFit().frame(height: 32)
+                    Image(decorative: theme.asset(image.rawValue)).resizable().scaledToFit().frame(height: 32)
                 }
                 Text(title)
                     .font(.seed(compact ? .headline : .title3, weight: .bold))
@@ -217,7 +218,7 @@ struct ArchiveView<Actions: View>: View {
                 .animation(.easeOut(duration: 0.18), value: shelf)
                 .animation(.easeOut(duration: 0.18), value: category)
             }
-            .background(Paper.desk.ignoresSafeArea())
+            .background(Paper.desk)
             .safeAreaInset(edge: .bottom, spacing: 0) { dock }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ArchiveRoute.self) { route in
@@ -303,7 +304,7 @@ struct ArchiveView<Actions: View>: View {
         .padding(.horizontal, 21).padding(.bottom, 36)
         .frame(maxWidth: .infinity, minHeight: max(0, height - (selected == nil ? 124 : 334)),
                alignment: store.records.isEmpty ? .center : .topLeading)
-        .background { Paper.folder.padding(.top, -0.5).padding(.bottom, -height) }
+        .background { Rectangle().fill(Paper.folder).padding(.top, -0.5).padding(.bottom, -height) }
         .foregroundStyle(Paper.folderInk)
         .tint(Paper.folderInk)
     }
@@ -384,7 +385,7 @@ struct ArchiveView<Actions: View>: View {
                         .frame(width: 56, height: 56)
                         .background(Paper.sun, in: Circle())
                         .padding(4).background(Paper.folder, in: Circle())
-                        .overlay { Circle().stroke(Paper.folderInk, lineWidth: 2) }
+                        .overlay { Circle().stroke(Paper.shutterRing, lineWidth: 2) }
                     Text("撮る")
                 }
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
@@ -395,11 +396,11 @@ struct ArchiveView<Actions: View>: View {
         .font(.seed(.footnote, weight: .semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16).padding(.top, typeSize.isAccessibilitySize ? 8 : -19)
         .buttonStyle(DockPressStyle()).foregroundStyle(Paper.folderInk)
-        .background(alignment: .top) { Paper.folderRule.frame(height: 1) }
-        .background(Paper.folder.ignoresSafeArea(edges: .bottom))
+        .background(alignment: .top) { Rectangle().fill(Paper.folderRule).frame(height: 1) }
+        .background(Paper.folder, ignoresSafeAreaEdges: .bottom)
     }
 
-    private func dockItem(_ icon: ImageResource, _ title: String, motion: IconMotion) -> some View {
+    private func dockItem(_ icon: PocketIcon, _ title: String, motion: IconMotion) -> some View {
         VStack(spacing: 3) {
             PaperIcon(icon, size: 36).iconMotion(motion)
             Text(title)
@@ -443,8 +444,8 @@ private struct FiledRecord: View {
                         if !asRow && record.pages.count > 1 {
                             Text("\(record.pages.count)枚")
                                 .font(.seed(.footnote, weight: .bold))
-                                .foregroundStyle(Paper.chalk).padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(Paper.print, in: RoundedRectangle(cornerRadius: 5))
+                                .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Paper.badge, in: RoundedRectangle(cornerRadius: 5))
                                 .padding(9)
                         }
                     }
@@ -473,7 +474,7 @@ private struct FiledRecord: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, asRow ? 10 : 0)
-        .overlay(alignment: .bottom) { if asRow { Paper.folderRule.frame(height: 1) } }
+        .overlay(alignment: .bottom) { if asRow { Rectangle().fill(Paper.folderRule).frame(height: 1) } }
         .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
@@ -493,6 +494,7 @@ struct SettingsView: View {
                         Text("設定を読み込めなかったため、自動通知と覚えた準備時間をリセットしました。写真は残っています。")
                     }
                 }
+                Section { ThemeSettingsLink() }
                 Section {
                     Toggle(isOn: Binding(
                         get: { store.autoReminders },

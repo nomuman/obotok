@@ -252,7 +252,7 @@ struct FamilyView: View {
                         Text("写真に写った名前や住所も相手に見えます。")
                             .font(.seed(.callout)).lineSpacing(5)
                     }.padding(.top, 22).padding(.bottom, 16)
-                    Paper.rule.frame(height: 1)
+                    Rectangle().fill(Paper.rule).frame(height: 1)
                     VStack(alignment: .leading, spacing: 10) {
                         sharingOptions
                     }
@@ -278,7 +278,7 @@ struct FamilyView: View {
             }
         }
         .foregroundStyle(Paper.ink).tint(Paper.ink)
-        .background(Paper.page.ignoresSafeArea())
+        .background(Paper.page)
         .toolbar(.hidden, for: .navigationBar)
         .swipeBack(enabled: !working && !confirm && !export && inviting == nil && receipt == nil && pendingID == nil && posted.isEmpty) {
             dismiss()

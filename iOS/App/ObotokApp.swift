@@ -29,6 +29,7 @@ extension Font {
 
 @main
 struct ObotokApp: App {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.classic
     @UIApplicationDelegateAdaptor(FamilyAppDelegate.self) private var delegate
     @StateObject private var sound = AppSound()
     @StateObject private var store = ArchiveStore()
@@ -61,7 +62,8 @@ struct ObotokApp: App {
                 .task { await plus.observe() }
                 #endif
                 .font(.seed(.body))
-                .tint(Color("Ink"))
+                .tint(Paper.tint)
+                .environment(\.appTheme, theme)
                 .environment(\.locale, Locale(identifier: "ja_JP"))
         }
     }
@@ -171,13 +173,13 @@ struct HomeView: View {
                     Label("記録を開けません", systemImage: "doc")
                 } actions: {
                     Button("再読み込み") { loadFailed = false }
-                }.foregroundStyle(Paper.chalk).tint(Paper.sun)
+                }.foregroundStyle(Paper.chalk).tint(Paper.tag)
             } else {
                 ProgressView("読み込み中").tint(Paper.chalk).foregroundStyle(Paper.chalk)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paper.desk.ignoresSafeArea())
+        .background(Paper.desk)
         .animation(.easeInOut(duration: 0.2), value: archiveID)
         .animation(.smooth(duration: reduceMotion ? 0.16 : 0.26), value: cameraVisible)
         .animation(.easeOut(duration: 0.18), value: screen == nil)
@@ -198,7 +200,7 @@ struct HomeView: View {
                 .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
             }
             if scene != .active {
-                Paper.desk.ignoresSafeArea().accessibilityHidden(true)
+                Rectangle().fill(Paper.desk).ignoresSafeArea().accessibilityHidden(true)
             }
         }
     }
@@ -261,7 +263,7 @@ struct HomeView: View {
             }
             .foregroundStyle(.primary)
             .font(.seed(.body))
-            .tint(Color("Ink"))
+            .tint(Paper.tint)
             .privacyCover()
         }
         .fullScreenCover(item: $outgoing, onDismiss: {
@@ -426,7 +428,7 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        BrandBar(back: cameraOrigin == nil ? nil : closeCamera, family: { present(.family) }) { actions }
+        BrandBar(onCamera: true, back: cameraOrigin == nil ? nil : closeCamera, family: { present(.family) }) { actions }
     }
 
     private var importTitle: String { adding == nil ? "写真を取り込む" : "写真をページとして追加" }
@@ -624,7 +626,7 @@ private struct PrivacyCover: ViewModifier {
     @Environment(\.scenePhase) private var phase
     func body(content: Content) -> some View {
         content.overlay {
-            if phase != .active { Paper.desk.ignoresSafeArea().accessibilityHidden(true) }
+            if phase != .active { Rectangle().fill(Paper.desk).ignoresSafeArea().accessibilityHidden(true) }
         }
     }
 }

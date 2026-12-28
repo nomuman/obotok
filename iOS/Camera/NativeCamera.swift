@@ -296,11 +296,20 @@ struct NativeCamera<Accessory: View>: View {
     @State private var retry = false
     private var live: Bool { enabled && scene == .active }
     private var canShoot: Bool { live && engine.state == .live && !busy && unsaved == nil }
+    #if OBOTOK_APP
+    @Environment(\.appTheme) private var theme
+    private var accent: Color { Paper.sun.color(for: theme) }
+    private var background: Color { Paper.camera.color(for: theme) }
+    private var buttonText: Color { Paper.print.color(for: theme) }
+    #else
     private let accent = Color.shutter
+    private let background = Color(red: 9 / 255, green: 40 / 255, blue: 37 / 255)
+    private let buttonText = Color(red: 0.08, green: 0.24, blue: 0.20)
+    #endif
 
     var body: some View {
         ZStack {
-            Color(red: 9 / 255, green: 40 / 255, blue: 37 / 255).ignoresSafeArea()
+            background.ignoresSafeArea()
             VStack(spacing: 0) {
                 ZStack {
                     CameraPreview(engine: engine, enabled: canShoot, take: take)
@@ -326,7 +335,7 @@ struct NativeCamera<Accessory: View>: View {
                         }
                         .padding(16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(red: 7 / 255, green: 30 / 255, blue: 28 / 255))
+                        .background(background.brightness(-0.04))
                         .overlay { guides }
                     }
                 }
@@ -401,7 +410,7 @@ struct NativeCamera<Accessory: View>: View {
                     importButton
                 } else {
                     #if OBOTOK_APP
-                    Image(decorative: "FirstPhoto").resizable().scaledToFit()
+                    Image(decorative: theme.asset("FirstPhoto")).resizable().scaledToFit()
                         .frame(width: 156, height: 126).padding(.vertical, 10)
                         .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
                         .accessibilityHidden(true)
@@ -430,7 +439,7 @@ struct NativeCamera<Accessory: View>: View {
         } else {
             #if targetEnvironment(simulator) && OBOTOK_APP
             Text(typeSize.isAccessibilitySize ? "撮影できません" : "シミュレータでは撮影できません")
-                .foregroundStyle(Color(red: 0.78, green: 0.87, blue: 0.84))
+                .foregroundStyle(.white.opacity(0.84))
             #else
             Text("カメラを使えません")
             Button { engine.setActive(live) } label: {
@@ -455,7 +464,7 @@ struct NativeCamera<Accessory: View>: View {
                 #if OBOTOK_APP
                 .font(.custom("LINESeedJPApp_TTF-Bold", size: 17, relativeTo: .body))
                 #endif
-                .foregroundStyle(Color(red: 0.08, green: 0.24, blue: 0.20))
+                .foregroundStyle(buttonText)
                 .padding(.horizontal, 22).padding(.vertical, 10)
                 .frame(minHeight: 58)
                 .background(accent, in: RoundedRectangle(cornerRadius: 13))

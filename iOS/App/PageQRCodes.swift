@@ -39,7 +39,7 @@ struct PageQRCodes: View {
                         Text(verbatim: code.text).textSelection(.enabled)
                     }
                 }
-                Paper.rule.frame(height: 1).padding(.top, 8).padding(.bottom, 16)
+                Rectangle().fill(Paper.rule).frame(height: 1).padding(.top, 8).padding(.bottom, 16)
             }
         }
         .font(.seed(.body))

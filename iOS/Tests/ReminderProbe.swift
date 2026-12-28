@@ -2,6 +2,52 @@ import XCTest
 
 final class ReminderProbe: XCTestCase {
     @MainActor
+    func testThemeSelectionPersists() {
+        continueAfterFailure = false
+        let app = launch(entry: "archive")
+        defer { app.terminate() }
+
+        func openThemes() {
+            let menu = app.buttons["取り込みと設定"]
+            XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            menu.tap()
+            app.buttons["設定"].tap()
+            let link = app.buttons["themeSettings"]
+            XCTAssertTrue(link.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            link.tap()
+        }
+
+        openThemes()
+        let classic = app.buttons["theme.classic"]
+        XCTAssertTrue(classic.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let apply = app.buttons["theme.apply"]
+        XCTAssertFalse(apply.isEnabled)
+        let lavender = app.buttons["theme.lavender"]
+        lavender.tap()
+        XCTAssertTrue(lavender.isSelected)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["themeSettings"].tap()
+        XCTAssertTrue(classic.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let sync = app.switches["theme.syncIcon"].firstMatch
+        if sync.exists && sync.value as? String == "1" {
+            sync.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        }
+        for name in ["lavender", "strawberry", "soda", "classic"] {
+            let option = app.buttons["theme." + name]
+            option.tap()
+            XCTAssertTrue(option.isSelected)
+            XCTAssertTrue(apply.isEnabled)
+            apply.tap()
+            XCTAssertTrue(app.buttons["themeSettings"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+            app.terminate()
+            app.launch()
+            openThemes()
+            XCTAssertTrue(option.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            XCTAssertFalse(apply.isEnabled)
+        }
+    }
+
+    @MainActor
     func testDocumentHome() {
         continueAfterFailure = false
         let app = launch(entry: nil)

@@ -158,7 +158,7 @@ struct PlusView: View {
                     .font(.seed(.footnote)).underline()
             }.padding(24).lineSpacing(4).disabled(plus.busy || preparing)
         }
-        .background(Paper.page.ignoresSafeArea()).foregroundStyle(Paper.ink).tint(Paper.ink)
+        .background(Paper.page).foregroundStyle(Paper.ink).tint(Paper.ink)
         .navigationTitle("Obotok Plus").navigationBarTitleDisplayMode(.inline)
         .task { await plus.load() }
         .fileExporter(isPresented: $exporting, document: file, contentTypes: [file?.type ?? .pdf],
@@ -173,7 +173,7 @@ struct PlusView: View {
         }
     }
 
-    private func benefit(_ icon: ImageResource, _ title: LocalizedStringKey, _ detail: String) -> some View {
+    private func benefit(_ icon: PocketIcon, _ title: LocalizedStringKey, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             PaperLabel(title: title, icon: icon, size: 34).font(.seed(.headline, weight: .bold))
             Text(detail).font(.seed(.subheadline)).foregroundStyle(Paper.soft)

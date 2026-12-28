@@ -7,6 +7,7 @@ enum ObotokPages {
 
 struct Welcome: View {
     let start: (Destination) -> Void
+    @Environment(\.appTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSize
 
@@ -18,11 +19,13 @@ struct Welcome: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ObotokWordmark()
+                        .foregroundStyle(Paper.chalk)
                         .frame(maxWidth: .infinity, minHeight: compact ? 46 : 56, alignment: .leading)
                     if !scrollActions {
-                        Image(decorative: "PhotoBuddy").resizable().scaledToFit()
+                        Image(decorative: theme.asset("PhotoBuddy")).resizable().scaledToFit()
                             .iconMotion(.hello)
                             .frame(height: min(180, max(82, bounds.size.height - 450)))
+                            .overlay { if theme != .classic { BuddyStars() } }
                             .padding(.bottom, compact ? 6 : 12)
                             .accessibilityHidden(true)
                     }
@@ -33,7 +36,7 @@ struct Welcome: View {
                         } else {
                             VStack(spacing: -4) {
                                 Text("撮っておけば、")
-                                Text("あとで探せる。").marked(Paper.sun, height: 12, offset: -3)
+                                Text("あとで探せる。").marked(height: 12, offset: -3)
                             }
                         }
                     }
@@ -68,7 +71,7 @@ struct Welcome: View {
                 actions.padding(.horizontal, 24).padding(.top, 8).background(Paper.page)
             }
         }
-        .background(Paper.desk.ignoresSafeArea())
+        .background(Paper.desk)
     }
 
     private var actions: some View {
@@ -90,5 +93,25 @@ struct Welcome: View {
             }
             .accessibilityLabel("撮らずに一覧へ")
         }.buttonStyle(PressStyle())
+    }
+}
+
+private struct BuddyStars: View {
+    var body: some View {
+        GeometryReader { space in
+            let width = space.size.width
+            let height = space.size.height
+            Group {
+                Image(systemName: "sparkle").foregroundStyle(.white)
+                    .font(.system(size: height * 0.19)).position(x: width * 0.04, y: height * 0.28)
+                Image(systemName: "sparkle").foregroundStyle(Paper.tag)
+                    .font(.system(size: height * 0.10)).position(x: width * 0.12, y: height * 0.50)
+                Image(systemName: "sparkle").foregroundStyle(Paper.tag)
+                    .font(.system(size: height * 0.13)).position(x: width * 0.89, y: height * 0.24)
+                Image(systemName: "sparkle").foregroundStyle(.white)
+                    .font(.system(size: height * 0.17)).position(x: width * 0.98, y: height * 0.60)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

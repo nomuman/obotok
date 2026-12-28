@@ -57,6 +57,7 @@ extension View {
 private struct IconPlayback: ViewModifier {
     let clip: IconMotion
     let trigger: Bool
+    @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scene
     @Environment(\.dockPressed) private var pressed
@@ -90,7 +91,7 @@ private struct IconPlayback: ViewModifier {
                 guard let current else { return }
                 if clip == .hello { try? await Task.sleep(for: .milliseconds(320)) }
                 guard !Task.isCancelled, ticket == current else { return }
-                guard let data = NSDataAsset(name: "Motion" + clip.rawValue)?.data,
+                guard let data = NSDataAsset(name: theme.asset("Motion" + clip.rawValue))?.data,
                       let image = UIImage(data: data),
                       let prepared = await image.byPreparingForDisplay()?.cgImage,
                       prepared.width % 4 == 0, prepared.height % clip.rows == 0 else {
@@ -101,6 +102,7 @@ private struct IconPlayback: ViewModifier {
                 sheet = prepared
             }
             .onChange(of: enabled) { _, active in if !active { stop() } }
+            .onChange(of: theme) { stop() }
             .onDisappear { stop() }
     }
 

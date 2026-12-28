@@ -42,7 +42,7 @@ struct FamilyReceiver: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(Paper.ink).tint(Paper.ink)
-        .background(Paper.page.ignoresSafeArea())
+        .background(Paper.page)
         .navigationTitle("コードで受け取る").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .interactiveDismissDisabled(busy)

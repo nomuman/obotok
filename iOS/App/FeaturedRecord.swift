@@ -7,8 +7,8 @@ struct FeaturedRecord: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var stacked: Bool { typeSize >= .xxLarge }
-    private var ink: Color { inFolder ? Paper.folderInk : Paper.chalk }
-    private var secondary: Color { inFolder ? Paper.folderSoft : Paper.onDesk }
+    private var ink: Paper { inFolder ? Paper.folderInk : Paper.chalk }
+    private var secondary: Paper { inFolder ? Paper.folderSoft : Paper.onDesk }
 
     var body: some View {
         let page = record.deadlineReference?.page ?? record.pages.first
@@ -20,7 +20,7 @@ struct FeaturedRecord: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Ribbon().fill(inFolder ? Paper.gold : Paper.sun).frame(width: 12, height: 18)
+                            Ribbon().fill(inFolder ? Paper.gold : Paper.tag).frame(width: 12, height: 18)
                             if record.isPinned { PaperIcon(.pocketPin, size: 19, label: "ピン留め") }
                             ViewThatFits(in: .horizontal) {
                                 if !stacked && !position.isEmpty {
@@ -114,7 +114,7 @@ struct FeaturedRecord: View {
         .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private func event(_ icon: ImageResource, date: Date, time: Bool, label: String) -> some View {
+    @ViewBuilder private func event(_ icon: PocketIcon, date: Date, time: Bool, label: String) -> some View {
         let day = PrintDate.recorded(date) + "（\(PrintDate.weekday(date))）"
         if stacked {
             VStack(alignment: .leading, spacing: 0) {

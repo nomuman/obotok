@@ -73,6 +73,20 @@
 			path = "App/PagePhoto.swift";
 			sourceTree = SOURCE_ROOT;
 		};
+		3BDC35D2A1B64880B2E3ACFA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = AppTheme.swift;
+			path = "App/AppTheme.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		15BF677E7F794255A7E33140 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ThemeSettings.swift;
+			path = "App/ThemeSettings.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		F95677DB1EE42A873E28B6BB = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -516,6 +530,8 @@
 				C6EFB218DE623A359A4ED271,
 				F32AAF1620D9F917B4F2BF6D,
 				E1EC7A5628E35E8E69D10307,
+				3BDC35D2A1B64880B2E3ACFA,
+				15BF677E7F794255A7E33140,
 				F95677DB1EE42A873E28B6BB,
 				FE9CC9C2B43F42B982D3B4BA,
 				69C8F6076F100F6A333A5BFA,
@@ -695,6 +711,14 @@
 			isa = PBXBuildFile;
 			fileRef = E1EC7A5628E35E8E69D10307;
 		};
+		F1B98F68499F4B15AA9BCB32 = {
+			isa = PBXBuildFile;
+			fileRef = 3BDC35D2A1B64880B2E3ACFA;
+		};
+		33ABC8219D8F41C7A25C3388 = {
+			isa = PBXBuildFile;
+			fileRef = 15BF677E7F794255A7E33140;
+		};
 		7C36D5E662127F2705AF90AF = {
 			isa = PBXBuildFile;
 			fileRef = F95677DB1EE42A873E28B6BB;
@@ -842,6 +866,8 @@
 				B8DB0768768CB69192C0AD9D,
 				061F039CD5848AAFBDE12085,
 				4116D7DBAE6152AF0318B424,
+				F1B98F68499F4B15AA9BCB32,
+				33ABC8219D8F41C7A25C3388,
 				7C36D5E662127F2705AF90AF,
 				C505A7AEBD624904A91FC6AA,
 				EFE80C33472683FD34F7B45E,
@@ -1022,6 +1048,7 @@
 					"@executable_path/Frameworks",
 				);
 				CODE_SIGN_ENTITLEMENTS = "Support/Obotok.entitlements";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconLavender AppIconStrawberry AppIconSoda";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) OBOTOK_APP";
 			};
@@ -1039,6 +1066,7 @@
 					"@executable_path/Frameworks",
 				);
 				CODE_SIGN_ENTITLEMENTS = "Support/Obotok.entitlements";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconLavender AppIconStrawberry AppIconSoda";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) OBOTOK_APP";
 			};

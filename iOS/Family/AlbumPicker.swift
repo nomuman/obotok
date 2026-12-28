@@ -83,8 +83,8 @@ struct AlbumPicker: View {
                                     .overlay(alignment: .topTrailing) {
                                         Image(systemName: shared ? "checkmark.seal.fill" :
                                               index == nil ? "circle" : "checkmark.circle.fill")
-                                            .font(.title2).foregroundStyle(Paper.desk, Paper.chalk)
-                                            .background(Paper.chalk, in: Circle()).padding(5)
+                                            .font(.title2).foregroundStyle(Paper.badge, .white)
+                                            .background(.white, in: Circle()).padding(5)
                                     }
                                     .opacity(shared ? 0.5 : 1)
                                 Text(shared ? "追加済み" : "\(item.number)/\(item.count)　\(item.title)")

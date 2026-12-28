@@ -45,7 +45,7 @@ struct DeadlinesView: View {
             .defaultScrollAnchor(list.isEmpty && !typeSize.isAccessibilitySize ? .center : .top, for: .alignment)
         }
         .foregroundStyle(Paper.ink).tint(Paper.ink)
-        .background(Paper.page.ignoresSafeArea())
+        .background(Paper.page)
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -62,13 +62,13 @@ struct DeadlinesView: View {
             .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
             .accessibilityElement(children: .ignore).accessibilityLabel(PrintDate.month(date))
             .accessibilityAddTraits(.isHeader)
-            Paper.ink.frame(height: 1)
+            Rectangle().fill(Paper.ink).frame(height: 1)
         }
         .padding(.top, 12)
     }
 
     @ViewBuilder private func section(_ title: String, records: [CaptureRecord]) -> some View {
-        Paper.ink.frame(height: 1.5).padding(.top, 18)
+        Rectangle().fill(Paper.ink).frame(height: 1.5).padding(.top, 18)
         HStack {
             Text(title).font(.seed(.body, weight: .bold)).accessibilityAddTraits(.isHeader)
             Spacer()
@@ -102,7 +102,7 @@ struct DeadlinesView: View {
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
                 }
                 .padding(.vertical, 12).frame(minHeight: 82)
-                .overlay(alignment: .bottom) { Paper.rule.frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
                 .contentShape(Rectangle()).accessibilityElement(children: .combine)
             }
             .buttonStyle(PressStyle())
@@ -132,7 +132,7 @@ private struct DeadlineSpread: View {
 
     private struct Event {
         let date: Date
-        let icon: ImageResource
+        let icon: PocketIcon
         let label: String
         let title: String
         var marked = false
@@ -201,8 +201,8 @@ private struct DeadlineSpread: View {
                 .background {
                     if !stacked {
                         VStack(spacing: 0) {
-                            (previous ? Paper.rule : Color.clear)
-                            (next ? Paper.rule : Color.clear)
+                            Rectangle().fill(previous ? Paper.rule : .clear)
+                            Rectangle().fill(next ? Paper.rule : .clear)
                         }.frame(width: 1)
                     }
                 }

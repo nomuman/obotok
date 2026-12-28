@@ -39,7 +39,7 @@ struct ArchiveSearch: View {
             .animation(.easeOut(duration: 0.18), value: shelf)
             .animation(.easeOut(duration: 0.18), value: category)
         }
-        .background(Paper.desk.ignoresSafeArea())
+        .background(Paper.desk)
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: store.ready, initial: true) { _, ready in
             typing = ready && !store.records.isEmpty
@@ -53,7 +53,7 @@ struct ArchiveSearch: View {
                 .focused($typing).submitLabel(.search).textFieldStyle(.plain)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .font(.seed(typeSize.isAccessibilitySize ? 23 : 35, relativeTo: .title, weight: .bold))
-                .tint(Paper.sun).onSubmit { typing = false }
+                .tint(Paper.tag).onSubmit { typing = false }
                 .overlay(alignment: .leading) {
                     if query.isEmpty {
                         Text(typeSize.isAccessibilitySize ? "検索" : "写真の文字・型番・呼び名")
@@ -183,7 +183,7 @@ private struct SearchMatch: View {
                 }
             }
             .multilineTextAlignment(.leading).padding(.vertical, 14)
-            .overlay(alignment: .bottom) { Paper.rule.frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Paper.rule).frame(height: 1) }
             .contentShape(Rectangle()).accessibilityElement(children: .combine)
         }
         .buttonStyle(PressStyle())

@@ -53,7 +53,7 @@ struct DetailView: View {
                     }
                 }
                 .foregroundStyle(Paper.chalk).tint(Paper.chalk)
-                .background(Paper.desk.ignoresSafeArea())
+                .background(Paper.desk)
                 .toolbar(.hidden, for: .navigationBar)
                 .sheet(isPresented: $exportingPlus) {
                     NavigationStack {
@@ -173,7 +173,7 @@ struct DetailView: View {
                         PageQRCodes(page: page).id(page.id)
                         if dated {
                             notification(record, page)
-                            Paper.rule.frame(height: 1).padding(.vertical, 20)
+                            Rectangle().fill(Paper.rule).frame(height: 1).padding(.vertical, 20)
                         }
                         pageStrip(record, selected: page)
                         reading(page)
@@ -181,7 +181,7 @@ struct DetailView: View {
                             sharePhoto(record, page)
                         }.buttonStyle(PaperButton())
                         if !dated {
-                            Paper.rule.frame(height: 1).padding(.vertical, 24)
+                            Rectangle().fill(Paper.rule).frame(height: 1).padding(.vertical, 24)
                             notification(record, page)
                         }
                         details(record)
@@ -204,7 +204,7 @@ struct DetailView: View {
         let title = excerpt ?? record.title
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 9) {
-                Ribbon().fill(Paper.sun).frame(width: 13, height: 19)
+                Ribbon().fill(Paper.tag).frame(width: 13, height: 19)
                 Text(record.pages.count > 1 ? record.pagePosition(page) : "\(PrintDate.recorded(page.createdAt))に記録")
             }
             .foregroundStyle(Paper.onDesk).font(.seed(.subheadline))
@@ -293,7 +293,7 @@ struct DetailView: View {
 
     private func reading(_ page: CapturePage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Paper.rule.frame(height: 1).padding(.top, 15)
+            Rectangle().fill(Paper.rule).frame(height: 1).padding(.top, 15)
             DisclosureGroup(isExpanded: $readingOpen) {
                 VStack(alignment: .leading, spacing: 10) {
                     if page.pending {
@@ -317,7 +317,7 @@ struct DetailView: View {
 
     private func details(_ record: CaptureRecord) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Paper.rule.frame(height: 1)
+            Rectangle().fill(Paper.rule).frame(height: 1)
             if record.deadlineCandidate != nil && record.widgetDeadline != nil {
                 sources(record)
             }
@@ -362,10 +362,10 @@ struct DetailView: View {
             Text(record.preparationTitle ?? record.title)
                 .font(.seed(24, relativeTo: .title2, weight: .bold)).tracking(-0.4)
                 .padding(.top, 11).textSelection(.enabled)
-            Paper.rule.frame(height: 1).padding(.vertical, 18)
+            Rectangle().fill(Paper.rule).frame(height: 1).padding(.vertical, 18)
         } else if !record.dates.isEmpty || record.superseded == true {
             VStack(alignment: .leading, spacing: 12) { sources(record) }
-            Paper.rule.frame(height: 1).padding(.vertical, 18)
+            Rectangle().fill(Paper.rule).frame(height: 1).padding(.vertical, 18)
         }
         ReminderControls(record: record, showDeadlines: showDeadlines) { editingReminder = true }
     }
@@ -395,7 +395,7 @@ struct DetailView: View {
                     }
                     .accessibilityLabel(record.pages.count == 1 ? "日付を写真で確認" : "\(record.pagePosition(source))の日付を写真で確認")
                     .matchedTransitionSource(id: source.id, in: dateTransition)
-                    .buttonStyle(PressStyle()).foregroundStyle(Color("Ink"))
+                    .buttonStyle(PressStyle()).foregroundStyle(Paper.tint)
                 }
             }
         }

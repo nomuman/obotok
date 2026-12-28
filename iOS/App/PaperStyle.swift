@@ -1,33 +1,26 @@
 import SwiftUI
 
-enum Paper {
-    private static func color(_ light: Int, _ dark: Int? = nil) -> Color {
-        Color(uiColor: UIColor { traits in
-            let rgb = traits.userInterfaceStyle == .dark ? (dark ?? light) : light
-            return UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
-                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
-        })
-    }
-
-    static let desk = Color("Desk")
-    static let chalk = color(0xFFFDF4, 0xFFFAE9)
-    static let onDesk = color(0xC8DFD6)
-    static let sun = Color.shutter
-    static let gold = color(0xDDA70D)
-    static let print = color(0x143C33)
-    static let cream = color(0xFFF9E7)
-    static let page = color(0xF7F4EA, 0x182825)
-    static let sheet = color(0xFFFDF7, 0x263832)
-    static let ink = color(0x133B32, 0xF4F0DF)
-    static let soft = color(0x586964, 0xACBFB5)
-    static let rule = color(0xD3D5C9, 0x3D524A)
-    static let highlight = color(0xFFDF60, 0x76611A)
-    static let danger = color(0x9A332D, 0xFFBDA6)
-    static let folder = color(0xF8F5EB, 0xEBE2CA)
-    static let frame = color(0xFFFEF9, 0xF7F2E4)
-    static let folderInk = color(0x123D34, 0x17352E)
-    static let folderSoft = color(0x52645F, 0x4A5B51)
-    static let folderRule = color(0xDBDACF, 0xC9C5AD)
+enum PocketIcon: String {
+    case pocketAddPage = "PocketAddPage"
+    case pocketBell = "PocketBell"
+    case pocketBook = "PocketBook"
+    case pocketBulb = "PocketBulb"
+    case pocketCalendar = "PocketCalendar"
+    case pocketCamera = "PocketCamera"
+    case pocketCheck = "PocketCheck"
+    case pocketFamily = "PocketFamily"
+    case pocketInvite = "PocketInvite"
+    case pocketKeyFile = "PocketKeyFile"
+    case pocketLetter = "PocketLetter"
+    case pocketLock = "PocketLock"
+    case pocketPhotos = "PocketPhotos"
+    case pocketPin = "PocketPin"
+    case pocketPlus = "PocketPlus"
+    case pocketRetry = "PocketRetry"
+    case pocketSearch = "PocketSearch"
+    case pocketSend = "PocketSend"
+    case pocketText = "PocketText"
+    case pocketTray = "PocketTray"
 }
 
 extension Font {
@@ -63,7 +56,7 @@ struct Marker: Shape {
 }
 
 extension View {
-    func marked(_ color: Color = Paper.sun, height: CGFloat = 9, offset: CGFloat = 1) -> some View {
+    func marked(_ color: Paper = Paper.marker, height: CGFloat = 9, offset: CGFloat = 1) -> some View {
         background(alignment: .bottom) {
             Marker().fill(color).frame(height: height).rotationEffect(.degrees(-1.2))
                 .offset(y: offset).accessibilityHidden(true)
@@ -94,8 +87,8 @@ extension View {
         overlay(alignment: .bottomTrailing) {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Paper.chalk).frame(width: 35, height: 35)
-                .background(Paper.print.opacity(0.82), in: Circle())
+                .foregroundStyle(.white).frame(width: 35, height: 35)
+                .background(Paper.badge.opacity(0.82), in: Circle())
                 .padding(10).accessibilityHidden(true)
         }
         .contentShape(Rectangle())
@@ -103,18 +96,19 @@ extension View {
 }
 
 struct PaperIcon: View {
-    let image: ImageResource
+    @Environment(\.appTheme) private var theme
+    let image: PocketIcon
     let size: CGFloat
     let label: LocalizedStringKey?
 
-    init(_ image: ImageResource, size: CGFloat, label: LocalizedStringKey? = nil) {
+    init(_ image: PocketIcon, size: CGFloat, label: LocalizedStringKey? = nil) {
         self.image = image
         self.size = size
         self.label = label
     }
 
     var body: some View {
-        Image(image)
+        Image(decorative: theme.asset(image.rawValue))
             .renderingMode(.original)
             .resizable().scaledToFit()
             .frame(width: size, height: size)
@@ -126,7 +120,7 @@ struct PaperIcon: View {
 
 struct PaperLabel: View {
     let title: LocalizedStringKey
-    let icon: ImageResource
+    let icon: PocketIcon
     var size: CGFloat = 28
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -181,22 +175,24 @@ struct PaperButton: ButtonStyle {
 }
 
 struct ObotokWordmark: View {
+    var onCamera = false
+
     var body: some View {
         HStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                Circle().strokeBorder(Paper.chalk, lineWidth: 5).frame(width: 31, height: 31)
-                Ribbon().fill(Paper.sun).frame(width: 8, height: 18).offset(x: -6, y: -2)
+                Circle().strokeBorder(lineWidth: 5).frame(width: 31, height: 31)
+                Ribbon().fill(onCamera ? Paper.sun : Paper.tag).frame(width: 8, height: 18).offset(x: -6, y: -2)
             }
             Text("botok").font(.seed(31, relativeTo: .title, weight: .heavy)).tracking(-1.5)
                 .dynamicTypeSize(.large)
         }
-        .foregroundStyle(Paper.chalk)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Obotok").accessibilityAddTraits(.isHeader)
     }
 }
 
 struct BrandBar<Actions: View>: View {
+    var onCamera = false
     var back: (() -> Void)?
     let family: () -> Void
     @ViewBuilder let actions: () -> Actions
@@ -207,14 +203,16 @@ struct BrandBar<Actions: View>: View {
                 Button(action: back) { Image(systemName: "chevron.left").iconTarget(19) }
                     .accessibilityLabel("戻る")
             }
-            ObotokWordmark()
+            ObotokWordmark(onCamera: onCamera)
             Spacer(minLength: 0)
             Button(action: family) { PaperIcon(.pocketFamily, size: 36).iconTarget() }
                 .accessibilityLabel("共有")
             Menu(content: actions) { Image(systemName: "ellipsis").iconTarget(22) }
                 .accessibilityLabel("取り込みと設定")
         }
-        .buttonStyle(.plain).foregroundStyle(Paper.chalk).tint(Paper.chalk)
+        .buttonStyle(.plain)
+        .foregroundStyle(onCamera ? Paper.cameraText : Paper.chalk)
+        .tint(onCamera ? Paper.cameraText : Paper.chalk)
         .padding(.leading, back == nil ? 24 : 12).padding(.trailing, 12).frame(height: 56)
     }
 }
