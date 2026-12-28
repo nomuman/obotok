@@ -63,6 +63,7 @@ struct FamilyReceiver: View {
         layout {
             SecureField("共有コード", text: $input,
                         prompt: Text("OB1で始まるコード").foregroundStyle(Paper.soft))
+                .accessibilityLabel("共有コード")
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .font(.seed(.callout))
                 .focused($editing).submitLabel(.done).onSubmit { editing = false }
