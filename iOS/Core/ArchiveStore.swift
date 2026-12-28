@@ -3,19 +3,6 @@ import Combine
 import UIKit
 import UserNotifications
 
-enum ReminderIssue {
-    case notAllowed, unconfirmed, limit(Int)
-
-    var message: String {
-        switch self {
-        case .notAllowed: return ArchiveError.permissions.localizedDescription
-        case .unconfirmed: return "予約を確認できない通知があります。Obotokを開き直して、予約状況を確認してください。"
-        case .limit(0): return ArchiveError.full.localizedDescription
-        case .limit(let count): return "通知は日時が近い順に\(count)件まで予約します。次にObotokを開いたとき、空きがあれば残りを順に予約します。"
-        }
-    }
-}
-
 @MainActor
 final class ArchiveStore: ObservableObject {
     enum Confirmation { case pinned, completed, restored }
@@ -95,7 +82,7 @@ final class ArchiveStore: ObservableObject {
     }
 
     func reminderStatus(for record: CaptureRecord) -> ReminderStatus {
-        record.reminderStatus(now: .now, confirmed: scheduled.contains(record.id), hasIssue: schedulingIssue != nil)
+        record.reminderStatus(now: .now, confirmed: scheduled.contains(record.id), issue: schedulingIssue)
     }
 
     func data(for page: CapturePage) async throws -> Data { try await disk.data(page) }
@@ -162,7 +149,7 @@ final class ArchiveStore: ObservableObject {
         guard let record = record(page.recordID),
               let current = record.pages.first(where: { $0.id == page.id }) else { return }
         if notify && record.isCompleted {
-            errorMessage = "完了した記録には通知を設定できません。「未完了に戻す」を押してください。"
+            errorMessage = "完了した記録には通知を予約できません。「未完了に戻す」を押してください。"
             return
         }
         var tools = current.tools ?? PhotoTools()

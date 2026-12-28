@@ -36,7 +36,7 @@ struct FeaturedRecord: View {
                             Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
                         }
                         .font(.seed(stacked ? .footnote : .subheadline)).foregroundStyle(secondary)
-                        headline(action ?? record.title)
+                        headline(action ?? record.archiveHeading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,7 +100,7 @@ struct FeaturedRecord: View {
                 event(.pocketBell, date: alarm, time: true, label: store.reminderStatus(for: record).summary)
             }
             if let date = record.widgetDeadline, let candidate = record.deadlineCandidate {
-                event(.pocketCalendar, date: date, time: false, label: candidate.label + "候補")
+                event(.pocketCalendar, date: date, time: false, label: candidate.candidateTitle)
             } else if let review = record.reviewMessage {
                 HStack(spacing: 6) {
                     if record.isCompleted { PaperIcon(.pocketCheck, size: 21) }

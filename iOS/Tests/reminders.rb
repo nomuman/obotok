@@ -43,18 +43,35 @@ Dir.mktmpdir('ObotokReminder') do |dir|
   navigation = %w[
     testFamilyPlanInvitationAndRecovery testCorrectFamilyCodeAndBrowse testResumeAddingPage
     testDocumentHome testFirstTapAfterClosingCameraReachesHome testThemeSelectionPersists
-    testSearchAndCancelShare testEditFromSearchWithoutLeavingResults
+    testSearchAndCancelShare testCancellingDeletionKeepsTheRecord testEditFromSearchWithoutLeavingResults
     testZoomedPhotoPansBeforeSwipeBack testPullDownPhotoCancelsOrReturnsToSamePosition testPinchStaysInPhoto
     testBackFromAddingPageKeepsOriginalSearch testSwipeBackPreservesSearch
   ]
   selectors = navigation.map { |test| "-only-testing:#{name}/#{name}/#{test}" }
   system(*build, 'test-without-building', *selectors, exception: true)
+  manifest = File.join(fixture, 'record.json')
+  original = File.read(manifest)
+  sample = JSON.parse(original)
+  bring = Time.now.utc + 14 * 86_400
+  line = bring.strftime('持参日 %Y/%m/%d')
+  page = sample.fetch('pages').first
+  page['text'] = "冬の工作\n#{line}\n牛乳パックを洗って乾かす"
+  page['dates'] = [{
+    'id' => '6726D229-9F48-4D89-B34B-5243ECAE89FE', 'date' => bring - Time.utc(2001),
+    'source' => line, 'label' => '持参日', 'explicitYear' => true, 'confident' => true
+  }]
+  begin
+    File.write(manifest, JSON.generate(sample))
+    system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testPreparationDateIsOnlyAProposalUntilBooked", exception: true)
+    abort 'Cancelling the proposal saved a reminder' if JSON.parse(File.read(manifest))['reminder']
+  ensure
+    File.write(manifest, original)
+  end
   if runtime.end_with?('.iOS-27-0')
     system('xcrun', 'simctl', 'spawn', phone, 'launchctl', 'kickstart', '-k',
            'user/foreground/com.apple.dasd', exception: true)
   end
   system(*build, 'test-without-building', "-only-testing:#{name}/#{name}/testAllowNotifications", exception: true)
-  manifest = File.join(fixture, 'record.json')
   notice = JSON.parse(File.read(manifest))
   pages = notice.fetch('pages')
   abort 'Expected one recovered school page' unless pages.length == 1 && !pages.first.fetch('pending')

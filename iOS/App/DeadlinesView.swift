@@ -73,7 +73,7 @@ struct DeadlinesView: View {
             Text(title).font(.seed(.body, weight: .bold)).accessibilityAddTraits(.isHeader)
             Spacer()
             if records.allSatisfy({ $0.reminder == nil }) {
-                Text("通知なし").font(.seed(14, relativeTo: .subheadline)).foregroundStyle(Paper.soft)
+                Text("期限の通知なし").font(.seed(14, relativeTo: .subheadline)).foregroundStyle(Paper.soft)
             }
         }.padding(.top, 20).padding(.bottom, 9)
         ForEach(records) { record in
@@ -112,13 +112,16 @@ struct DeadlinesView: View {
 
     @ViewBuilder private var empty: some View {
         if store.records.isEmpty {
-            ArchivePrompt(image: .deskCalendar, title: "期限や通知はありません",
+            ArchivePrompt(image: .deskCalendar, title: "まだ写真がありません",
                           message: "おたよりを撮ると、提出期限や持参日の候補をここで確認できます。",
                           button: "おたよりを撮る", icon: PaperIcon(.pocketCamera, size: 26), action: capture)
+        } else if store.records.contains(where: { !$0.isCompleted && $0.isProcessing }) {
+            ProgressView("写真の文字を読み取り中です。期限が見つかると、ここに表示されます。")
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
         } else {
             let finished = store.records.allSatisfy(\.isCompleted)
-            ArchivePrompt(image: .deskCalendar, title: "期限や通知はありません",
-                          message: finished ? "すべて完了しました。記録は一覧で確認できます。" : "一覧で写真を開くと、通知する日時を選べます。",
+            ArchivePrompt(image: .deskCalendar, title: finished ? "すべての記録が完了しました" : "表示する期限はありません",
+                          message: finished ? "完了した記録は「撮ったもの」で見られます。" : "日付のない写真でも、「撮ったもの」から開いて通知の日時を選べます。",
                           button: "すべての写真を見る", icon: PaperIcon(.pocketTray, size: 26), action: showArchive)
         }
     }
@@ -146,7 +149,7 @@ private struct DeadlineSpread: View {
                               title: record.preparationTitle ?? "写真を確認する", marked: alarm > .now))
         }
         if let date = record.widgetDeadline, let due = record.deadlineCandidate {
-            rows.append(Event(date: date, icon: .pocketCalendar, label: due.label + "候補",
+            rows.append(Event(date: date, icon: .pocketCalendar, label: due.candidateTitle,
                               title: record.bringTitle ?? due.source))
         }
         return rows.sorted { $0.date < $1.date }

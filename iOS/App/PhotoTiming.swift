@@ -265,7 +265,7 @@ struct ReplyCheckView: View {
                             Button("選び直す", systemImage: "arrow.uturn.backward") { answer(.waiting) }
                                 .frame(minHeight: 44)
                         case .missing:
-                            heading("返事はまだ届いていません")
+                            heading("返事待ち")
                             if let contact = hints.contact {
                                 Text(contact).textSelection(.enabled)
                             } else { ToolText(text: "写真に問い合わせ先がないか確認してください。") }
@@ -278,7 +278,7 @@ struct ReplyCheckView: View {
                                 ToolAlarmStatus(id: check.id)
                                 Button("もう届いた") { answer(.received) }.buttonStyle(PaperButton(outlined: true))
                             } else {
-                                heading("返事は届いた？")
+                                heading("返事は届きましたか？")
                                 HStack {
                                     Button("まだ") { answer(.missing) }.buttonStyle(PaperButton(outlined: true))
                                     Button("届いた") { answer(.received) }.buttonStyle(PaperButton())
@@ -326,7 +326,7 @@ private struct ReplyDateEditor: View {
     @State var due: Date
 
     var body: some View {
-        ToolEditor(title: "返事の確認", saveTitle: "通知する", valid: due > .now) {
+        ToolEditor(title: "返事の確認", saveTitle: "予約", valid: due > .now) {
             store.updateTools(page, notify: true) {
                 $0.reply = ReplyCheck(due: due)
                 $0.preferred = .reply
@@ -336,7 +336,7 @@ private struct ReplyDateEditor: View {
             Section {
                 DatePicker("確認する日時", selection: $due, in: Date()...).datePickerStyle(.compact)
             } footer: {
-                Text("通知をタップすると、この写真が開きます。Obotokがメールを読むことはありません。")
+                Text("返事が届いたか自分で確認するための通知です。Obotokがメールを読むことはありません。")
             }
         }.presentationDetents([.medium, .large])
     }

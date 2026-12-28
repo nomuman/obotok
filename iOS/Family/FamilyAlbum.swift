@@ -43,12 +43,13 @@ struct FamilyReceiver: View {
         .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(Paper.ink).tint(Paper.ink)
         .background(Paper.page)
-        .navigationTitle("コードで受け取る").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("コードで写真を受け取る").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .interactiveDismissDisabled(busy)
     }
 
     @ViewBuilder private var receiver: some View {
+        let correction = SharingCodeField.photo.correction(for: input)
         if !editing {
             HStack(spacing: 12) {
                 if !typeSize.isAccessibilitySize { PaperIcon(.pocketLetter, size: 48) }
@@ -56,14 +57,14 @@ struct FamilyReceiver: View {
             }
             .accessibilityAddTraits(.isHeader)
         }
-        Text("信頼できる相手から届いたコードを貼り付けてください。作成から24時間有効です。")
+        Text("信頼できる相手から届いた「OB1」で始まるコードを貼り付けてください。作成から24時間以内なら、写真を確認してから保存できます。")
             .font(.seed(.callout)).lineSpacing(3)
         let layout = typeSize >= .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 10))
         layout {
             SecureField("共有コード", text: $input,
-                        prompt: Text("OB1で始まるコード").foregroundStyle(Paper.soft))
-                .accessibilityLabel("共有コード")
+                        prompt: Text("OB1で始まる共有コード").foregroundStyle(Paper.soft))
+                .accessibilityLabel("OB1で始まる共有コード")
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .font(.seed(.callout))
                 .focused($editing).submitLabel(.done).onSubmit { editing = false }
@@ -86,13 +87,13 @@ struct FamilyReceiver: View {
                 }.accessibilityLabel("コードを消す")
             }
         }
-        if let message { Text(message).font(.seed(.callout)).foregroundStyle(Paper.danger) }
+        if let guidance = correction ?? message { Text(guidance).font(.seed(.callout)).foregroundStyle(Paper.danger) }
         if busy {
             ProgressView("写真を確認中").frame(maxWidth: .infinity, minHeight: 58)
         } else {
             Button("写真を確認する", action: receive)
                 .buttonStyle(PaperButton())
-                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(correction != nil || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 

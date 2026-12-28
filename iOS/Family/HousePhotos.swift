@@ -4,10 +4,11 @@ import UIKit
 struct HouseSendButton: View {
     let selection: FamilySelection
     let compact: Bool
+    var onStart: () -> Void = {}
     @ObservedObject private var home = HouseStore.shared
     @State private var sent = false
     @State private var confirm = false
-    @State private var failure: String?
+    @State private var failure: HouseError?
 
     var body: some View {
         Group {
@@ -18,23 +19,29 @@ struct HouseSendButton: View {
             } else { action.buttonStyle(PaperButton()) }
         }
         .disabled(sent || home.busy || home.sending)
-        .confirmationDialog("この写真を家族全員と共有しますか？", isPresented: $confirm, titleVisibility: .visible) {
+        .alert("この写真を家族全員と共有しますか？", isPresented: $confirm) {
             Button("家族の写真に追加") {
+                onStart()
                 Task {
                     do {
                         try await home.add(selection)
                         sent = true
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    } catch { failure = HouseError.explain(error) }
+                    } catch { failure = error as? HouseError ?? .network }
                 }
             }
             Button("キャンセル", role: .cancel) {}
         } message: {
             Text("写真を縮小し、暗号化してCloudflareに保存します。写真に写った名前や住所は、あとから参加する人を含め家族全員に見えます。")
         }
-        .alert("写真を追加できませんでした", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert(failure == .network ? "写真を追加できたか確認できません" : "写真を追加できませんでした",
+               isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("閉じる") {}
-        } message: { Text(failure ?? "") }
+        } message: {
+            Text(failure == .network
+                 ? "接続を確認してから「家族の写真」を更新し、この写真があるか確かめてください。"
+                 : failure?.localizedDescription ?? "")
+        }
     }
 
     private var action: some View {
@@ -87,14 +94,16 @@ struct HousePhotos: View {
                     Text(home.state?.rotate == true ? HouseError.rotation.localizedDescription : "今は写真を追加できません。閲覧と保存はできます。")
                 }
                 if !term.isEmpty && !items.isEmpty && failure == nil {
-                    Text("読み込んだ\(items.count)枚をこのiPhoneで検索")
+                    Text(items.count < count
+                         ? "全\(count)枚のうち、読み込んだ\(items.count)枚を検索しています。残りは「続きを読み込む」で検索できます。"
+                         : "全\(items.count)枚をこのiPhoneで検索")
                         .font(.seed(.footnote)).foregroundStyle(Paper.soft)
                     if readings.count + failed.count < items.count {
                         ProgressView("文字を読み取り中　\(readings.count + failed.count) / \(items.count)")
                     } else if readings.isEmpty {
                         Text("写真の文字を読み取れませんでした")
                     } else if results.isEmpty {
-                        Text(failed.isEmpty ? "見つかりませんでした" : "読み取れた範囲では見つかりませんでした")
+                        Text(failed.isEmpty ? "読み込んだ写真には見つかりませんでした。" : "読み取れた範囲では見つかりませんでした。")
                     }
                     if !failed.isEmpty {
                         Button("\(failed.count)枚をもう一度読み取る") { failed.removeAll(); version = UUID() }
@@ -153,11 +162,11 @@ struct HousePhotos: View {
                 Task { await load() }
             }.privacyCover()
         }
-        .confirmationDialog("家族の写真をすべて自分のObotokに保存しますか？", isPresented: $copyPrompt, titleVisibility: .visible) {
-            Button("自分のObotokに保存") { Task { await saveAll() } }
+        .alert("家族の写真をすべて自分のObotokに保存しますか？", isPresented: $copyPrompt) {
+            Button("すべて自分のObotokに保存") { Task { await saveAll() } }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("検索結果にない写真も含め、1枚ずつ新しい記録として保存します。保存済みの写真と重複することがあります。通信量とiPhoneの空き容量を確認してください。")
+            Text("検索結果にない写真も、まだ読み込んでいない写真も対象です。写真1枚につき新しい記録を1件作ります。保存済みの写真と重複することがあります。通信量とiPhoneの空き容量を確認してください。")
         }
         .interactiveDismissDisabled(copying)
         .navigationBarBackButtonHidden(copying)

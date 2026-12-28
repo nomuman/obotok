@@ -44,7 +44,7 @@ struct Welcome: View {
                     .font(.seed(scrollActions ? .title2 : .largeTitle, weight: .bold))
                     .foregroundStyle(Paper.chalk)
                     .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                    Text("家電のラベルは型番の一部で探せます。\n提出期限に合わせて通知を予約できます。")
+                    Text("家電は型番の一部でも探せます。\n持ち物の準備に合わせて通知を予約できます。")
                         .font(.seed(.callout)).lineSpacing(3)
                         .foregroundStyle(Paper.onDesk)
                         .multilineTextAlignment(scrollActions ? .leading : .center)
@@ -53,9 +53,9 @@ struct Welcome: View {
                 }
                 .padding(.horizontal, 24).padding(.bottom, compact ? 16 : 28)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("アプリを削除すると記録も消えます")
+                    Text("撮った写真はObotokに自動で保存")
                         .font(.seed(.subheadline, weight: .bold))
-                    Text("写真はこのiPhoneに保存し、文字も端末内で読み取ります。記録は「写真」アプリやiPhoneのバックアップには入りません。大切な記録は暗号化して書き出してください。")
+                    Text("文字はこのiPhoneで読み取ります。写真は「写真」アプリや端末のバックアップには入りません。Obotokを削除すると記録も消えます。大切な記録は暗号化して書き出してください。")
                         .font(.seed(.footnote)).lineSpacing(3).foregroundStyle(Paper.soft)
                     Link(destination: ObotokPages.privacy) {
                         Text("プライバシーポリシー").underline().font(.seed(.footnote)).frame(minHeight: 44)

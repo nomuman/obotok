@@ -94,16 +94,18 @@ struct DetailView: View {
             TextField("例　寝室の加湿器", text: $name)
             Button("保存") { store.setAlias(name, for: id) }
             Button("キャンセル", role: .cancel) {}
-        } message: { Text("ここで付けた呼び名でも探せます。空欄のまま保存すると、元の表示に戻ります。") }
-        .confirmationDialog("この記録を削除しますか？", isPresented: $deleting, titleVisibility: .visible) {
-            Button("この端末から削除", role: .destructive) {
+        } message: { Text("「寝室の加湿器」と付けると、「寝室」でも探せます。空欄で保存すると呼び名を外せます。") }
+        .alert("この記録をiPhoneから削除しますか？", isPresented: $deleting) {
+            Button("記録を削除", role: .destructive) {
                 Task {
                     await store.delete(id)
                     if store.record(id) == nil { dismiss() }
                 }
             }
             Button("キャンセル", role: .cancel) {}
-        } message: { Text("この記録の全ページと通知が消えます。元に戻せません。共有相手が保存した写真は残ります。") }
+        } message: {
+            Text("全ページと通知が消えます。元に戻せません。「家族の写真」や共有アルバムに追加した写真と、相手が保存した写真は残ります。共有コードも期限まで使えます。")
+        }
     }
 
     private func usesPhotoTitle(_ record: CaptureRecord, _ page: CapturePage) -> Bool {
@@ -348,9 +350,13 @@ struct DetailView: View {
             DisclosureGroup(isExpanded: $readingOpen) {
                 VStack(alignment: .leading, spacing: 10) {
                     if page.pending {
-                        ProgressView("読み取り中")
+                        ProgressView("写真は保存済みです。文字を読み取り中です。")
                     } else if page.failed || page.text.isEmpty {
-                        Text(page.failed ? "写真は保存されています。" : "この写真に文字は見つかりませんでした。")
+                        Text(page.failed ? "写真は保存済みです。読み取り直すか、呼び名を付けると後で探せます。" : "この写真に文字は見つかりませんでした。呼び名を付けると後で探せます。")
+                        Button("呼び名を変更") {
+                            name = store.record(id)?.alias ?? ""
+                            editingName = true
+                        }.frame(minHeight: 44)
                         Button("もう一度読み取る") { Task { await store.retry(id) } }.frame(minHeight: 44)
                     } else {
                         Text(page.text).font(.seed(.body)).lineSpacing(4).textSelection(.enabled)
@@ -402,10 +408,16 @@ struct DetailView: View {
             layout {
                 HStack(spacing: 9) {
                     Ribbon().fill(Paper.gold).frame(width: 15, height: 23)
-                    Text(deadline.label + "候補").font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+                    Text(deadline.candidateTitle).font(.seed(.subheadline)).foregroundStyle(Paper.soft)
                 }
-                Text(PrintDate.dated(date, year: true)).font(.seed(.headline, weight: .bold))
-                    .frame(maxWidth: .infinity, alignment: typeSize >= .xxLarge ? .leading : .trailing)
+                let fullDate = PrintDate.dated(date, year: true)
+                ViewThatFits(in: .horizontal) {
+                    Text(fullDate).fixedSize()
+                    Text(verbatim: "\(ArchiveText.calendar.component(.year, from: date))年\n\(PrintDate.dated(date))")
+                }
+                .font(.seed(.headline, weight: .bold))
+                .frame(maxWidth: .infinity, alignment: typeSize >= .xxLarge ? .leading : .trailing)
+                .accessibilityLabel(fullDate)
             }
             if record.pages.count > 1, let source = record.deadlineReference?.page, source.id != page.id {
                 Button(record.pagePosition(source) + "の日付を確認") { selectPage(source) }.frame(minHeight: 44)
@@ -426,9 +438,12 @@ struct DetailView: View {
             Label("変更のお知らせがあります。元の期限と自分で予約した通知を確認してください。", systemImage: "exclamationmark.triangle")
                 .font(.seed(.subheadline))
         } else if record.dates.count > 1 {
-            PaperLabel(title: "日付が複数あります。写真で確認してください。", icon: .pocketCalendar, size: 24)
+            PaperLabel(title: "日付が\(record.dates.count)件あります。どれが期限か写真で確認してください。", icon: .pocketCalendar, size: 24)
                 .font(.seed(.subheadline))
-        } else if let date = record.dates.first, !date.explicitYear || !date.confident {
+        } else if record.dates.first?.explicitYear == false {
+            PaperLabel(title: "年を読み取れませんでした。何年の日付か写真で確認してください。", icon: .pocketCalendar, size: 24)
+                .font(.seed(.subheadline))
+        } else if record.dates.first?.confident == false {
             PaperLabel(title: "読み取った日付を写真と見比べてください。", icon: .pocketCalendar, size: 24)
                 .font(.seed(.subheadline))
         }
@@ -478,6 +493,12 @@ private struct ReminderEditor: View {
         _time = State(initialValue: value > Date() ? value : next)
     }
 
+    private var nextTiming: String? {
+        guard record.remember(time, calendar: ArchiveText.calendar) != nil,
+              let timing = record.reminderTiming(time) else { return nil }
+        return "\(timing) \(PrintDate.time(time))"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -502,26 +523,31 @@ private struct ReminderEditor: View {
                 }
                 DatePicker("通知する日時", selection: $time, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
-                if let task = record.taskLabel, let lead = record.remember(time, calendar: ArchiveText.calendar) {
+                if let task = record.taskLabel, let timing = nextTiming {
                     Section {
-                        Toggle("次の「\(task)」にも使う", isOn: $remember)
+                        Toggle(isOn: $remember) {
+                            Text("次回の候補にも使う")
+                            Text("「\(task)」の通知")
+                        }
+                        .accessibilityLabel("次回の候補にも使う、対象は「\(task)」")
                     } footer: {
-                        Text("オンにすると、次回の通知候補は\(lead.days == 0 ? "当日" : "\(lead.days)日前")の\(PrintDate.time(time))です。自動通知の対象なら、この日時で予約します。")
+                        Text(remember
+                             ? "次回からの候補は\(timing)です。自動通知の対象なら、その日時で予約します。"
+                             : "オフのままなら今回だけです。オンにすると、次も\(timing)を候補にします。")
                     }
                 }
             }
             .disabled(working)
-            .navigationTitle("通知").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("通知の予約").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("キャンセル") { dismiss() }.disabled(working)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button("予約") {
                         working = true
                         Task {
-                            let allowed = record.remember(time, calendar: ArchiveText.calendar) != nil
-                            await store.setReminder(time, for: record.id, remember: remember && allowed)
+                            await store.setReminder(time, for: record.id, remember: remember && nextTiming != nil)
                             working = false
                             if store.errorMessage == nil { dismiss() }
                         }

@@ -60,28 +60,112 @@ extension CapturePage {
     }
 }
 
-enum ReminderStatus: String {
+enum SearchMiss {
+    case empty, filtered, reading, unreadable, noMatch
+
+    init(records: [CaptureRecord], filtered: Bool) {
+        if records.isEmpty { self = .empty }
+        else if filtered { self = .filtered }
+        else if records.contains(where: \.isProcessing) { self = .reading }
+        else if records.contains(where: { $0.pages.contains(where: \.failed) }) { self = .unreadable }
+        else { self = .noMatch }
+    }
+}
+
+enum SharingCodeField: String, CaseIterable {
+    case photo = "OB1", invitation = "OF1", recovery = "OR1"
+
+    var destination: String {
+        switch self {
+        case .photo: return "「共有」→「コードで写真を受け取る」"
+        case .invitation: return "「家族プラン」→「招待コードで参加」"
+        case .recovery: return "「家族プラン」→「作成者として復帰」"
+        }
+    }
+
+    func correction(for input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let field = Self.allCases.first(where: { text.hasPrefix($0.rawValue + ".") }),
+              field != self else { return nil }
+        return "「\(field.rawValue)」で始まるコードは\(field.destination)に貼り付けてください。"
+    }
+}
+
+enum ReminderIssue {
+    case notAllowed, unconfirmed, limit(Int)
+
+    var message: String {
+        switch self {
+        case .notAllowed: return ArchiveError.permissions.localizedDescription
+        case .unconfirmed: return "予約を確認できない通知があります。Obotokを開き直して、予約状況を確認してください。"
+        case .limit(0): return ArchiveError.full.localizedDescription
+        case .limit(let count): return "日時が近い順に\(count)件まで予約できます。次にObotokを開いたとき、空きがあれば残りを予約します。"
+        }
+    }
+}
+
+enum ReminderStatus: String, CaseIterable {
     case unbooked = "未予約"
     case checking = "予約を確認中"
     case scheduled = "予約済み"
-    case unconfirmed = "予約未確認"
+    case unconfirmed = "予約を確認できません"
+    case disabled = "通知がオフ"
+    case limited = "未予約（上限）"
     case elapsed = "通知時刻を過ぎました"
 
     var summary: String {
         switch self {
         case .unbooked: return "通知の候補・未予約"
+        case .checking: return "通知の予約を確認中"
+        case .unconfirmed: return "通知の予約を確認できません"
+        case .limited: return "通知は未予約（上限）"
         case .scheduled: return "通知を予約済み"
         default: return rawValue
         }
     }
 }
 
+extension DateCandidate {
+    private var dayName: String {
+        switch label {
+        case "必着": return "必着日"
+        case "消印有効": return "消印有効日"
+        case "締切": return "締め切り"
+        default: return label
+        }
+    }
+
+    var candidateTitle: String { dayName + "の候補" }
+
+    func timing(days: Int) -> String {
+        switch days {
+        case 0: return dayName + "当日"
+        case 1: return dayName + "の前日"
+        default: return "\(dayName)の\(days)日前"
+        }
+    }
+}
+
 extension CaptureRecord {
-    func reminderStatus(now: Date, confirmed: Bool, hasIssue: Bool) -> ReminderStatus {
+    func reminderTiming(_ date: Date) -> String? {
+        let calendar = ArchiveText.calendar
+        guard let deadline = widgetDeadline, let candidate = deadlineCandidate,
+              let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                                  to: calendar.startOfDay(for: deadline)).day,
+              days >= 0 else { return nil }
+        return candidate.timing(days: days)
+    }
+
+    func reminderStatus(now: Date, confirmed: Bool, issue: ReminderIssue?) -> ReminderStatus {
         guard let reminder else { return .unbooked }
         if reminder <= now { return .elapsed }
         if confirmed { return .scheduled }
-        return hasIssue ? .unconfirmed : .checking
+        switch issue {
+        case .notAllowed: return .disabled
+        case .limit: return .limited
+        case .unconfirmed: return .unconfirmed
+        case nil: return .checking
+        }
     }
 
     var reminderPage: CapturePage? {
@@ -135,9 +219,12 @@ extension CaptureRecord {
         if superseded == true { return "変更のお知らせあり" }
         if needsBack { return "裏面を確認" }
         if isCompleted { return "完了" }
-        if isProcessing { return "読み取り中" }
+        if isProcessing { return "文字を読み取っています" }
         if dates.count > 1 { return "日付が\(dates.count)件あります。写真で確認してください。" }
         if widgetDeadline == nil && deadlineReference != nil { return "日付は写真で確認" }
+        if pages.contains(where: \.failed) {
+            return pages.count == 1 ? "文字を読み取れませんでした。写真を開いて読み取り直せます。" : "文字を読み取れなかった写真があります。"
+        }
         return nil
     }
 

@@ -143,7 +143,7 @@ private struct OriginalCopyButton: View {
     var body: some View {
         Button("\(number)ページ目の写真を暗号化せずに保存") { confirming = true }
             .buttonStyle(.borderless)
-            .confirmationDialog("この写真を暗号化せずに保存しますか？", isPresented: $confirming, titleVisibility: .visible) {
+            .alert("この写真を暗号化せずに保存しますか？", isPresented: $confirming) {
                 Button("保存先を選ぶ") {
                     message = nil
                     if (try? BackupPages.byteCount(image)) != nil { choosing = true }
@@ -293,7 +293,7 @@ private struct BackupView: View {
                 Text("16 MBを超える写真のため、新しい形式で1枚だけ保存します。復元先のObotokもこのバージョン以降に更新してください。")
             }
         } footer: {
-            Text("撮影情報も書き出します。通知と呼び名は含まれません。")
+            Text("写真と撮影情報を書き出します。呼び名、通知、共有の設定は復元できません。")
         }
         if document != nil || savedFile != nil {
             Section {
@@ -355,7 +355,7 @@ private struct BackupView: View {
                     .disabled(key.isEmpty)
             }
         } footer: {
-            Text("書き出したときの復元キーを入力してください。中身を確認するだけなら記録は増えません。保存するとファイルごとに別の記録ができます。")
+            Text("このファイルを書き出したときの復元キーを入力してください。「中身を確認」では、まだObotokに保存しません。")
         }
     }
 
@@ -394,7 +394,7 @@ private struct BackupView: View {
                     }
                     .disabled(preview == nil)
                 } footer: {
-                    Text("ほかの記録は上書きされません。保存した写真の文字はもう一度読み取ります。")
+                    Text("ファイルごとに別の記録ができます。今ある記録はそのままです。写真の文字は読み取り直します。呼び名、通知、共有の設定は戻りません。")
                 }
             }
         }

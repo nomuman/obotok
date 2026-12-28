@@ -68,10 +68,15 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
     var text: String { pages.map(\.text).joined(separator: "\n") }
     var isProcessing: Bool { pages.contains(where: \.pending) }
     var dates: [DateCandidate] { pages.flatMap(\.dates) }
-    var title: String {
+    private var contentTitle: String? {
         if !alias.isEmpty { return alias }
         if let line = text.split(whereSeparator: \.isNewline).first { return String(line.prefix(48)) }
-        return pages.compactMap { $0.tags.first }.first ?? (isProcessing ? "読み取り中" : "写真")
+        return pages.compactMap { $0.tags.first }.first
+    }
+    var title: String { contentTitle ?? (isProcessing ? "読み取り中" : "写真") }
+    var archiveHeading: String {
+        if let contentTitle { return contentTitle }
+        return isProcessing || pages.contains(where: \.failed) ? "写真は保存済みです" : "写真"
     }
     private var compact: String { ArchiveText.foldedLine(text) }
     var needsBack: Bool {

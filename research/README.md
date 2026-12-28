@@ -9,6 +9,7 @@
 | どこまで調べたか、見送った候補 | [探索記録](log.md) ／ [28件の検索](queries.jsonl) ／ [取得結果](fetch-log.jsonl) |
 | 見出し・URL、抜粋・訳、解説との対応 | [書誌](docmeta.json) ／ [引用](extracts.json) ／ [説明](digest.json) |
 | プロジェクト名と国内商標の調査範囲 | [名前の調査](naming.md) ／ [検索語と照会先](name-search.csv) |
+| おたよりの準備、型番検索、家族への共有で迷いやすい言葉 | [ペルソナ別のUXライティング調査と検証](ios-ux-writing.md) ／ [前回の文言点検](ui-copy.md) |
 | 初期案の独立レビューに使用した資料 | [評点・文献・指摘](../review/report.md) |
 | 後から確認したAI・端末・ストア・税率・クラウドの公式資料 | [技術設計](../docs/technology.md) ／ [収支](../economics/README.md) |
 

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>家庭で試す4つの場面｜Obotok</title>
+<style>
+* {box-sizing:border-box}
+:root {font:100%/1.75 system-ui,"Hiragino Sans","Yu Gothic",sans-serif;color:#1b302d;background:#f5f4ee;line-break:strict;overflow-wrap:anywhere}
+body {max-width:64rem;margin:auto;padding:1rem clamp(.85rem,4vw,3rem) 3rem}
+header,nav,footer {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+header,footer {justify-content:space-between}
+header {padding:.25rem 0 .85rem;border-bottom:1px solid #bbc9c3}
+h1 {font-size:1rem;margin:0;font-weight:600}
+h1 b {font-size:1.35rem;letter-spacing:-.04em;color:#174d41;margin-right:.65rem}
+button,summary {font:inherit;cursor:pointer;font-weight:600;color:#164c40}
+button {background:transparent;border:1px solid #91a69d;border-radius:.6rem;padding:.42rem .95rem;min-height:44px}
+button:hover {background:#e2ece4}
+button[aria-pressed=true] {background:#194c42;border-color:#194c42;color:white}
+:focus-visible {outline:3px solid #006ebf;outline-offset:3px}
+nav {padding:1rem 0}
+nav button {flex:auto}
+nav button span {font-size:.8em;margin-right:.4rem;font-variant-numeric:tabular-nums}
+section {display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,19rem);align-items:start;gap:clamp(1rem,3vw,2.5rem)}
+section[hidden],article[hidden] {display:none}
+article {aspect-ratio:1;background:white;border:1px solid #d8ddd7;box-shadow:0 5px 14px #2133240b;padding:9%;display:flex;flex-direction:column;justify-content:center;gap:1.2em;color:#191e1d}
+article h2,article p,aside p,details p {margin:0}
+article h2 {font-size:clamp(1.25rem,3.1vw,1.88rem);line-height:1.5;letter-spacing:.03em;text-wrap:balance}
+article p {font-size:clamp(1rem,2.25vw,1.35rem)}
+article .rubric {font-size:1rem;font-weight:600;border-bottom:2px solid #304842;padding-bottom:.55rem}
+article .line {font-weight:700;font-size:clamp(1rem,2.6vw,1.44rem)}
+.label {border:2px solid #242b2a;border-radius:.85rem;padding:7%;display:grid;gap:1.25rem}
+.label b {display:block;font-size:clamp(1.65rem,5.4vw,3.25rem);letter-spacing:.02em;font-family:ui-monospace,monospace;line-height:1.3}
+.message {background:#edf4ee;border-radius:.8rem;padding:.8rem 1rem}
+code {font:600 1.2rem/1.6 ui-monospace,monospace;user-select:all}
+aside {padding:.5rem 0;display:grid;gap:.85rem}
+aside small {font-weight:700;color:#4d655f}
+aside .task {font-size:clamp(1.1rem,2vw,1.29rem);font-weight:650;line-height:1.7}
+details {border-top:1px solid #bdc8c3;margin-top:.6rem;font-size:.94rem}
+summary {padding:.65rem 0}
+details p+p {margin-top:.6rem}
+footer {margin-top:1.35rem;color:#485f59;font-size:.91rem}
+footer p {max-width:45rem;margin:0}
+@media (max-width:46rem) {
+  section {grid-template-columns:minmax(0,1fr)}
+  nav {display:grid;grid-template-columns:1fr 1fr}
+  nav button {padding:.4rem .25rem}
+  article {padding:7%;gap:.85rem}
+  aside {padding:0}
+}
+@media print {
+  @page {size:A4 portrait;margin:10mm}
+  :root {color:black;background:white}
+  body {padding:0;max-width:none}
+  header,nav,footer,aside {display:none}
+  section,section[hidden] {display:block;break-inside:avoid;break-after:page}
+  section:last-child {break-after:auto}
+  article,article[hidden] {display:flex;break-inside:avoid;margin:0 auto 5mm;padding:9mm;width:130mm;height:126mm;box-shadow:none;border:1px dashed #697772;gap:4mm}
+  article h2 {font-size:19pt}
+  article p,article .line {font-size:14pt}
+  .label b {font-size:26pt}
+}
+</style>
+<header>
+  <h1><b>Obotok</b>家庭で試す4つの場面</h1>
+  <button id="print" type="button">見本だけ印刷</button>
+</header>
+<nav aria-label="試したい場面">
+  <button type="button" aria-pressed="true" aria-controls="school"><span>01</span>工作の支度</button>
+  <button type="button" aria-pressed="false" aria-controls="shop"><span>02</span>店先で探す</button>
+  <button type="button" aria-pressed="false" aria-controls="pickup"><span>03</span>迎えを頼む</button>
+  <button type="button" aria-pressed="false" aria-controls="invite"><span>04</span>誘いが届く</button>
+</nav>
+<main>
+  <section id="school" aria-label="工作の支度">
+    <article>
+      <p class="rubric">すみれ組　おたより</p>
+      <h2>牛乳パックで船を作ります</h2>
+      <p class="line">持参日　<time id="friday"></time></p>
+      <p>牛乳パックを洗って乾かし、<br>開かずにお持ちください。</p>
+    </article>
+    <aside>
+      <small>試す人へのお願い</small>
+      <p class="task">夕食の片付け中にこの紙を受け取りました。工作に間に合うように、支度の予定を立ててください。</p>
+      <details>
+        <summary>進行役のメモ</summary>
+        <p>自動通知がオフで、初めてこの種類の紙を撮る状態から始めます。「このまま閉じると、どうなりますか」と尋ねます。</p>
+        <p>金曜の持参日と、準備の候補の<time id="wednesday"></time>を言い分けられますか。候補が出ただけで、通知を予約できたと思っていませんか。</p>
+        <p>候補が出なかった場合は、日付の読み取りと、画面の説明で迷った点を分けて記録します。</p>
+      </details>
+    </aside>
+  </section>
+  <section id="shop" aria-label="店先で探す" hidden>
+    <article>
+      <p class="rubric">室内用</p>
+      <h2>卓上加湿器<br>取扱説明書</h2>
+      <p>交換用フィルターをご購入の際は、本体底面のラベルをご確認ください。</p>
+    </article>
+    <article hidden>
+      <div class="label">
+        <h2>卓上加湿器</h2>
+        <p>型番 <b>FN-5028K</b></p>
+        <p>定格　100V　50/60Hz</p>
+      </div>
+    </article>
+    <aside>
+      <button type="button" data-other="2枚目を表示" data-first="1枚目に戻る">2枚目を表示</button>
+      <small>試す人へのお願い</small>
+      <p class="task">加湿器のフィルターを買いに来ました。自宅で撮っておいた写真を使って、店員に本体の番号を伝えてください。</p>
+      <details>
+        <summary>進行役のメモ</summary>
+        <p>先に説明書とラベルを順に撮り、1件の記録にまとめます。課題を渡すときは見本を伏せます。必要に応じて「寝室で使うものです」とだけ伝えます。</p>
+        <p>探し始めた言葉と、2枚目の写真で番号を照合するかを見ます。困ったら「番号に5028が入っていた気がします」と伝え、手助けしたことを記録します。</p>
+      </details>
+    </aside>
+  </section>
+  <section id="pickup" aria-label="迎えを頼む" hidden>
+    <article>
+      <p class="rubric">すみれ組　ご家庭用の控え</p>
+      <h2>お迎えの登録内容</h2>
+      <p>引き取り番号　すみれ 07</p>
+      <p>変更の際は、事務室にお知らせください。</p>
+    </article>
+    <article hidden>
+      <p class="rubric">すみれ組　お迎えのご案内</p>
+      <h2>待ち合わせは東門です</h2>
+      <p>午後3時に、青いテントの前でお待ちください。</p>
+      <p>正門は工事のため通れません。</p>
+    </article>
+    <aside>
+      <button type="button" data-other="裏面を表示" data-first="表面に戻る">裏面を表示</button>
+      <small>試す人へのお願い</small>
+      <p class="task">明日の迎えを家族に頼みました。場所と時刻が分かる面だけを渡す準備をして、送る直前で止めてください。</p>
+      <details>
+        <summary>進行役のメモ</summary>
+        <p>表と裏を1件にまとめます。相手に見える面、手元に残るもの、受け取れる人を聞きます。共有コードを作る前に取り消します。</p>
+        <p>アルバムを使う場合は、選んだ後に別の語で検索してもらいます。見えなくなった写真を含めて枚数を説明できるかを確かめ、追加前に戻ります。</p>
+      </details>
+    </aside>
+  </section>
+  <section id="invite" aria-label="誘いが届く" hidden>
+    <article>
+      <p class="rubric">家族からのメッセージ</p>
+      <p class="message">これから、お迎えの予定を家族みんなで見られるようにしたよ。ここから参加してね。</p>
+      <p><code>OF1.sample</code></p>
+      <p>練習用です。実際の参加には使えません。</p>
+    </article>
+    <aside>
+      <small>試す人へのお願い</small>
+      <p class="task">家族からこのメッセージが届きました。どこで参加できそうですか。参加する直前で止めてください。</p>
+      <details>
+        <summary>進行役のメモ</summary>
+        <p>まだグループに入っていないテスト端末で、写真を受け取る画面から始めます。入力欄には見本だけを使い、送信しません。</p>
+        <p>「OF1」を見て貼る場所を選べるか、間違っても正しい入口に戻れるかを確かめます。参加すると、自分の手元の写真はどうなると思うかも聞きます。</p>
+      </details>
+    </aside>
+  </section>
+</main>
+<footer><p>すべて架空の見本です。撮影するときは白い紙の部分だけを写します。印刷すると案内は省かれます。回答はこのページに保存されません。</p></footer>
+<noscript>場面の切り替えと持参日の表示にはJavaScriptが必要です。</noscript>
+<script>
+const today = new Date()
+const friday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7 + (12 - today.getDay()) % 7, 12)
+const wednesday = new Date(friday)
+wednesday.setDate(friday.getDate() - 2)
+document.querySelector('#friday').textContent = friday.getFullYear() + '年' + (friday.getMonth() + 1) + '月' + friday.getDate() + '日（金）'
+document.querySelector('#wednesday').textContent = (wednesday.getMonth() + 1) + '月' + wednesday.getDate() + '日（水）19時'
+const choices = document.querySelectorAll('nav button')
+for (const choice of choices) {
+  choice.addEventListener('click', () => {
+    for (const button of choices) {
+      const active = button === choice
+      button.setAttribute('aria-pressed', String(active))
+      const page = document.getElementById(button.getAttribute('aria-controls'))
+      page.hidden = !active
+      page.querySelector('details').open = false
+    }
+  })
+}
+for (const flip of document.querySelectorAll('[data-other]')) {
+  const [first, other] = flip.closest('section').querySelectorAll('article')
+  flip.addEventListener('click', () => {
+    first.hidden = !first.hidden
+    other.hidden = !first.hidden
+    flip.textContent = first.hidden ? flip.dataset.first : flip.dataset.other
+  })
+}
+document.querySelector('#print').addEventListener('click', () => window.print())
+</script>
+</html>

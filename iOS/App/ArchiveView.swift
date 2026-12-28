@@ -4,12 +4,13 @@ import UserNotifications
 struct PageThumbnail: View {
     @EnvironmentObject private var store: ArchiveStore
     let page: CapturePage
+    var mode: ContentMode = .fill
     @State private var photo: (id: UUID, image: UIImage)?
 
     var body: some View {
         GeometryReader { proxy in
             if let image = (photo?.id == page.id ? photo?.image : nil) ?? store.cachedThumbnail(for: page) {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().aspectRatio(contentMode: mode)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
             } else {
@@ -165,9 +166,8 @@ struct ArchivePrompt<Icon: View>: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel(compact && typeSize.isAccessibilitySize ? shortButton ?? button : button)
-            .accessibilityHint(compact && typeSize.isAccessibilitySize ? message : "")
             .padding(.top, tight ? 14 : 22)
-            if typeSize.isAccessibilitySize && !compact { guidance.padding(.top, 16) }
+            if typeSize.isAccessibilitySize { guidance.padding(.top, 16) }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -460,7 +460,7 @@ private struct FiledRecord: View {
                 HStack(spacing: 5) {
                     if record.isPinned { PaperIcon(.pocketPin, size: 19, label: "ピン留め") }
                     if record.isCompleted { PaperIcon(.pocketCheck, size: 19, label: "完了") }
-                    Text(record.title).tracking(-0.6)
+                    Text(asRow ? record.archiveHeading : record.title).tracking(-0.6)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }.font(.seed(asRow ? .body : .subheadline, weight: .semibold))
                 if let summary = page?.toolSummary ?? record.pages.first?.toolSummary {
@@ -470,8 +470,8 @@ private struct FiledRecord: View {
                     let position = page.map(record.pagePosition) ?? ""
                     Text(store.category(for: record).label + (position.isEmpty ? "" : "　" + position))
                     if let issue = record.reviewMessage { Text(issue) }
-                    if let date = record.widgetDeadline, let label = record.deadlineCandidate?.label {
-                        Text("\(label)候補　\(PrintDate.dated(date, year: true))")
+                    if let date = record.widgetDeadline, let candidate = record.deadlineCandidate {
+                        Text("\(candidate.candidateTitle)　\(PrintDate.dated(date, year: true))")
                     }
                     if let date = record.reminder ?? record.notificationProposal {
                         let state = store.reminderStatus(for: record).summary
@@ -516,7 +516,7 @@ struct SettingsView: View {
                             }
                         }
                     )) {
-                        PaperLabel(title: "期限の前に知らせる", icon: .pocketBell, size: 32)
+                        PaperLabel(title: "期限の通知を自動で予約", icon: .pocketBell, size: 32)
                     }.disabled(working)
                     if denied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                         Link("通知がオフです。設定を開く", destination: url)
@@ -525,7 +525,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("これから撮る写真") }
                 footer: {
-                    Text("通知を自動で予約するのは、年まで書かれた期限を1つだけはっきり読み取れた場合です。日付は写真と見比べてください。オフにすると、自動で予約した通知だけを取り消します。")
+                    Text("年まで書かれた期限を1つだけはっきり読み取れた記録が対象です。裏面の確認が必要な場合などは予約しません。オフにすると自動で予約した通知だけを取り消し、自分で予約した通知は残ります。")
                 }
                 Section {
                     NavigationLink {
@@ -539,7 +539,7 @@ struct SettingsView: View {
                     RestoreButton()
                     Text("Obotokの記録はiPhoneのバックアップに含まれません。アプリを削除すると記録も消えます。")
                         .font(.seed(.subheadline))
-                    Text("共有コードは作成から24時間有効です。自分の記録を削除しても、相手が保存した写真は残ります。")
+                    Text("自分の記録を削除しても、共有した写真や相手が保存したコピーは残ります。共有コードも作成から24時間は使えます。")
                         .font(.seed(.subheadline))
                 }
                 Section {

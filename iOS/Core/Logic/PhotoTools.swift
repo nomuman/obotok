@@ -205,7 +205,7 @@ extension CapturePage {
             switch reply.answer {
             case .received: return "返事を確認済み"
             case .missing: return "問い合わせ先を確認"
-            case .waiting: return reply.due > .now ? "返事を待っています" : "返事は届いた？"
+            case .waiting: return reply.due > .now ? "返事を待っています" : "返事は届きましたか？"
             }
         }
         if let list = tools.packing, !list.isEmpty {

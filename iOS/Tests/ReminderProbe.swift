@@ -113,6 +113,18 @@ final class ReminderProbe: XCTestCase {
         app.swipeDown()
         XCTAssertTrue(preview.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(app.buttons["ほかのアプリで送る"].waitForExistence(timeout: 15))
+        let create = app.buttons["24時間の共有コードを作る"]
+        XCTAssertTrue(create.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+        if !create.isHittable { app.swipeUp() }
+        create.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.buttons["同意してコードを作る"].exists)
+        let warning = alert.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "コードを知る人なら誰でも", "取り消せません")).firstMatch
+        XCTAssertTrue(warning.exists)
+        alert.buttons["キャンセル"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         app.buttons["送らずに戻る"].tap()
         XCTAssertTrue(app.buttons["写真を拡大"].waitForExistence(timeout: 10))
         app.buttons["戻る"].tap()
@@ -122,14 +134,38 @@ final class ReminderProbe: XCTestCase {
         XCTAssertNotEqual(query.value as? String, "2026")
         query.typeText("99999999")
         XCTAssertTrue(app.staticTexts["見つかりませんでした"].waitForExistence(timeout: 5))
-        let retry = app.buttons["検索をやり直す"]
+        let actions = app.buttons.matching(NSPredicate(format: "label == %@", "検索語を消す"))
+        let retry = actions.element(boundBy: 1)
         XCTAssertTrue(retry.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertGreaterThan(retry.frame.minY, query.frame.maxY)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "型番の一部")).firstMatch.exists)
         if let keyboard = app.keyboards.allElementsBoundByIndex.first {
             XCTAssertLessThanOrEqual(retry.frame.maxY, keyboard.frame.minY)
         }
         retry.tap()
+        XCTAssertNotEqual(query.value as? String, "99999999")
         XCTAssertTrue(match.waitForExistence(timeout: 5))
         app.terminate()
+    }
+
+    @MainActor
+    func testCancellingDeletionKeepsTheRecord() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        defer { app.terminate() }
+        let menu = app.buttons["記録の操作"]
+        XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        menu.tap()
+        app.buttons["記録を削除"].firstMatch.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.buttons["記録を削除"].exists)
+        let scope = alert.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "全ページと通知", "相手が保存した写真は残ります")).firstMatch
+        XCTAssertTrue(scope.exists)
+        alert.buttons["キャンセル"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["写真を拡大"].isHittable)
     }
 
     @MainActor
@@ -139,6 +175,7 @@ final class ReminderProbe: XCTestCase {
         defer { app.terminate() }
         let plan = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "家族プラン")).firstMatch
         XCTAssertTrue(plan.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        XCTAssertTrue(plan.label.contains("OF1"))
         plan.tap()
         let join = app.buttons["招待コードで参加"]
         XCTAssertTrue(join.wait(for: \.isHittable, toEqual: true, timeout: 10))
@@ -147,17 +184,20 @@ final class ReminderProbe: XCTestCase {
         let code = app.secureTextFields.firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         XCTAssertEqual(code.label, "OF1で始まる招待コード")
-        XCTAssertFalse(app.buttons["この家族に参加"].isEnabled)
+        XCTAssertFalse(app.buttons["グループに参加"].isEnabled)
         code.tap()
-        code.typeText("OF1")
+        code.typeText("OB1.sample")
         XCTAssertEqual(code.label, "OF1で始まる招待コード")
+        XCTAssertFalse(app.buttons["グループに参加"].isEnabled)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "「コードで写真を受け取る」に貼り付けてください")).firstMatch.waitForExistence(timeout: 5))
         app.navigationBars["招待で参加"].buttons["閉じる"].tap()
         XCTAssertTrue(code.waitForNonExistence(timeout: 5))
-        let create = app.buttons["家族を作る"]
+        let create = app.buttons["家族グループを作る"]
         XCTAssertTrue(create.wait(for: \.isHittable, toEqual: true, timeout: 5))
         create.tap()
-        let details = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "写真は送信しません。登録は無料です。")).firstMatch
+        let details = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "作成は無料です。写真は送りません。")).firstMatch
         XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertTrue(details.label.contains("7日以内"))
         app.buttons["キャンセル"].tap()
         XCTAssertTrue(details.waitForNonExistence(timeout: 5))
         let recover = app.buttons["作成者として復帰"]
@@ -168,8 +208,10 @@ final class ReminderProbe: XCTestCase {
         XCTAssertEqual(code.label, "OR1で始まる復帰コード")
         XCTAssertFalse(app.buttons["確認番号を表示"].isEnabled)
         code.tap()
-        code.typeText("OR1")
+        code.typeText("OF1.sample")
         XCTAssertEqual(code.label, "OR1で始まる復帰コード")
+        XCTAssertFalse(app.buttons["確認番号を表示"].isEnabled)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "「招待コードで参加」に貼り付けてください")).firstMatch.waitForExistence(timeout: 5))
         app.navigationBars["作成者として復帰"].buttons["閉じる"].tap()
         XCTAssertTrue(code.waitForNonExistence(timeout: 5))
     }
@@ -183,10 +225,17 @@ final class ReminderProbe: XCTestCase {
         receive.tap()
         let input = app.secureTextFields.firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 15))
-        XCTAssertEqual(input.label, "共有コード")
+        XCTAssertEqual(input.label, "OB1で始まる共有コード")
+        let preview = app.buttons["写真を確認する"]
+        input.tap()
+        input.typeText("OR1.sample")
+        let correction = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "「作成者として復帰」に貼り付けてください")).firstMatch
+        XCTAssertTrue(correction.waitForExistence(timeout: 5))
+        XCTAssertFalse(preview.isEnabled)
+        app.buttons["コードを消す"].tap()
+        XCTAssertTrue(correction.waitForNonExistence(timeout: 5))
         input.tap()
         input.typeText("123")
-        let preview = app.buttons["写真を確認する"]
         preview.tap()
         let error = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "先頭の「OB1」から最後までコピーして貼り付けてください")).firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 10))
@@ -225,6 +274,31 @@ final class ReminderProbe: XCTestCase {
     }
 
     @MainActor
+    func testPreparationDateIsOnlyAProposalUntilBooked() {
+        continueAfterFailure = false
+        let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
+        defer { app.terminate() }
+        let book = app.buttons["この日時で予約"]
+        XCTAssertTrue(book.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["持参日の候補"].exists)
+        let heading = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "持参日の2日前", "未予約")).firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        let edit = app.buttons["別の日時を選ぶ"]
+        if !edit.isHittable { app.swipeUp() }
+        edit.tap()
+        XCTAssertTrue(app.buttons["予約"].waitForExistence(timeout: 5))
+        let reuse = app.switches["次回の候補にも使う、対象は「容器を洗って乾かす」"].firstMatch
+        if !reuse.isHittable { app.swipeUp() }
+        XCTAssertEqual(reuse.value as? String, "0")
+        reuse.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(reuse.value as? String, "1")
+        app.buttons["キャンセル"].tap()
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertTrue(book.exists)
+    }
+
+    @MainActor
     func testAllowNotifications() {
         continueAfterFailure = false
         let app = launch(entry: nil)
@@ -232,7 +306,7 @@ final class ReminderProbe: XCTestCase {
         XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 30))
         menu.tap()
         app.buttons["設定"].tap()
-        let toggle = app.switches["期限の前に知らせる"].firstMatch
+        let toggle = app.switches["期限の通知を自動で予約"].firstMatch
         XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 15))
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -272,10 +346,10 @@ final class ReminderProbe: XCTestCase {
         continueAfterFailure = false
         let app = launch(entry: "record/CC707670-1859-43CC-AB82-2D414DD871B5")
         defer { app.terminate() }
-        let edit = app.buttons["日時を選んで通知"]
+        let edit = app.buttons["通知の日時を選ぶ"]
         XCTAssertTrue(edit.waitForExistence(timeout: 15))
         if !edit.isHittable { app.swipeUp() }
-        XCTAssertFalse(app.buttons["この日時に通知する"].exists)
+        XCTAssertFalse(app.buttons["この日時で予約"].exists)
         edit.tap()
         let source = app.buttons["reminderSourcePhoto"]
         XCTAssertTrue(source.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -295,7 +369,7 @@ final class ReminderProbe: XCTestCase {
         app.buttons["キャンセル"].tap()
         XCTAssertTrue(source.waitForNonExistence(timeout: 8))
         XCTAssertTrue(edit.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        XCTAssertFalse(app.buttons["この日時に通知する"].exists)
+        XCTAssertFalse(app.buttons["この日時で予約"].exists)
     }
 
     @MainActor
@@ -308,7 +382,7 @@ final class ReminderProbe: XCTestCase {
         let grid = app.buttons["写真を並べる"]
         XCTAssertTrue(grid.waitForExistence(timeout: 5))
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                   "提出期限候補", "2枚中2枚目")).firstMatch
+                                                   "提出期限の候補", "2枚中2枚目")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         let photo = app.buttons["写真を拡大"]

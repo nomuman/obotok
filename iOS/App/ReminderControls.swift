@@ -19,9 +19,11 @@ struct ReminderControls: View {
             if let alarm = record.reminder {
                 scheduled(alarm)
             } else if let proposal {
-                heading(record.preparationTitle == nil ? "通知の候補" : "準備を知らせる日時", status: ReminderStatus.unbooked.rawValue)
+                heading("通知の候補", at: proposal, status: .unbooked)
                 time(proposal)
                 if denied {
+                    Text("通知を許可したら、この画面に戻って予約してください。")
+                        .font(.seed(.footnote)).foregroundStyle(Paper.soft).padding(.bottom, 8)
                     notificationSettings
                 } else {
                     Button {
@@ -32,20 +34,21 @@ struct ReminderControls: View {
                             busy = false
                         }
                     } label: {
-                        PaperLabel(title: "この日時に通知する", icon: .pocketBell)
+                        PaperLabel(title: "この日時で予約", icon: .pocketBell)
                     }.buttonStyle(PaperButton())
                 }
             } else if !record.isCompleted {
                 Button(action: edit) {
-                    PaperLabel(title: "日時を選んで通知", icon: .pocketBell)
+                    PaperLabel(title: "通知の日時を選ぶ", icon: .pocketBell)
                 }.buttonStyle(PaperButton(outlined: true))
             }
             secondaryActions(proposal: proposal)
-            if let days = record.learnedLeadDays, let task = record.taskLabel {
-                let lead = days == 0 ? "当日" : "\(days)日前"
-                Button("次の「\(task)」に\(lead)の設定を使わない") {
+            if record.learnedLeadDays != nil, let task = record.taskLabel {
+                Button("「\(task)」の通知を初期設定に戻す") {
                     Task { await store.forgetRule(for: record.id) }
                 }.frame(minHeight: 44).font(.seed(.subheadline))
+                Text("次回からの候補に反映されます。予約済みの日時は変わりません。")
+                    .font(.seed(.footnote)).foregroundStyle(Paper.soft)
             }
         }
         .disabled(busy)
@@ -68,41 +71,47 @@ struct ReminderControls: View {
 
     @ViewBuilder private func scheduled(_ alarm: Date) -> some View {
         let status = store.reminderStatus(for: record)
-        heading(record.automatic ? "自動通知" : (record.preparationTitle != nil ? "準備の通知" : "通知"),
-                status: status.rawValue)
+        heading(record.automatic ? "自動通知" : "通知", at: alarm, status: status)
         Button(action: edit) { time(alarm) }
             .buttonStyle(.plain).accessibilityHint("通知の日時を変更")
         if status == .scheduled {
             Button(action: showDeadlines) {
                 PaperLabel(title: "期限の一覧で確認", icon: .pocketCalendar)
             }.buttonStyle(PaperButton(outlined: true))
-        } else if status == .unconfirmed, let issue = store.schedulingIssue {
-            if case .unconfirmed = issue {
-                Button("同じ日時でもう一度予約", systemImage: "arrow.clockwise") {
-                    store.retryReminder(for: record.id)
-                }.buttonStyle(PaperButton())
-            } else if case .notAllowed = issue {
-                notificationSettings
-            } else {
-                Text(issue.message).font(.seed(.footnote)).foregroundStyle(Paper.soft)
+        } else if status == .unconfirmed {
+            Button("同じ日時でもう一度予約", systemImage: "arrow.clockwise") {
+                store.retryReminder(for: record.id)
+            }.buttonStyle(PaperButton())
+        } else if status == .disabled {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                Link("iPhoneの通知設定を開く", destination: url)
+                    .buttonStyle(PaperButton(outlined: true))
             }
-        }
-        if status == .elapsed {
+        } else if status == .limited, let issue = store.schedulingIssue {
+            Text(issue.message).font(.seed(.footnote)).foregroundStyle(Paper.soft)
+        } else if status == .elapsed {
             Button(action: edit) {
                 PaperLabel(title: "日時を選び直す", icon: .pocketCalendar)
             }.buttonStyle(PaperButton(outlined: true))
         }
     }
 
-    private func heading(_ title: String, status: String) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
-        return layout {
-            Text(title).font(.seed(.body, weight: .bold))
-            if !stacked { Spacer(minLength: 0) }
-            Text(status).font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+    private func heading(_ title: String, at date: Date, status: ReminderStatus) -> some View {
+        let timing = record.reminderTiming(date).map { typeSize.isAccessibilitySize ? "\n\($0)" : "（\($0)）" } ?? ""
+        let heading = Text(title + timing).font(.seed(.body, weight: .bold))
+        let state = Text(status.rawValue).font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+        return ViewThatFits(in: .horizontal) {
+            if !stacked {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    heading.fixedSize()
+                    Spacer(minLength: 10)
+                    state.fixedSize()
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) { heading; state }
         }
         .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
     }
 
     private func time(_ date: Date) -> some View {

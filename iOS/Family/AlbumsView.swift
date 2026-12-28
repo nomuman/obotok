@@ -19,7 +19,7 @@ struct AlbumsView: View {
     private var familyAction: String {
         if home.canPost { return "家族の写真を見る・追加する" }
         if home.canExport { return "家族の写真を見る・保存する" }
-        return home.member == nil ? "招待コードで参加・家族を作る" : "メンバーや契約を確認する"
+        return home.member == nil ? "招待コード（OF1）で参加・グループ作成" : "メンバーや契約を確認する"
     }
 
     var body: some View {
@@ -36,7 +36,7 @@ struct AlbumsView: View {
                     }.padding(.vertical, 3)
                 }
             } footer: {
-                Text("選んだ写真だけを暗号化して共有します。1人の契約で6人まで使えます。保存容量は合計2GBです。")
+                Text("選んだ写真を家族で共有できます。1人が契約すると、6人まで合計2GBを使えます。")
             }
             if let invite = store.invitation {
                 Section {
@@ -50,17 +50,19 @@ struct AlbumsView: View {
                     Text("iCloudの名前がほかの参加者に表示されることがあります。参加しても写真は送られません。")
                 }
             }
+            shortShare
             if !showICloud {
                 Section {
                     Button("iCloudアルバムを開く", systemImage: "icloud") {
                         showICloud = true
                         Task { await store.refresh() }
                     }
+                } footer: {
+                    Text("家族プランを契約せずに、作成者のiCloudを使って共有できます。")
                 }
             } else {
                 iCloudAlbums
             }
-            shortShare
         }
         .scrollContentBackground(.hidden)
         .background(Paper.page)
@@ -168,9 +170,9 @@ struct AlbumsView: View {
                 PaperLabel(title: "撮ったものを見る", icon: .pocketTray, size: 36)
             }
         } header: {
-            Text("1枚だけ共有")
+            Text("写真1枚の共有コード（OB1）")
         } footer: {
-            Text("送る写真を一覧で開き、右上の「…」から共有します。共有コードは作成から24時間有効です。")
+            Text("コードは作成から24時間有効です。送るときは「撮ったもの」で写真を開き、「…」から共有します。")
         }
     }
 

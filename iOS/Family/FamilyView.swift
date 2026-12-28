@@ -48,7 +48,7 @@ struct FamilyView: View {
     @State private var replacingID: UUID?
     @State private var export = false
     @State private var confirm = false
-    @State private var offeredExport = false
+    @State private var startedSharing = false
 
     private var working: Bool { activity != nil || uploads.working.contains(selection.id) }
     private var pendingID: UUID? { uploads.pendingID(for: selection.id) }
@@ -86,16 +86,16 @@ struct FamilyView: View {
         if let receipt {
             PaperLabel(title: "共有コードを作成しました", icon: .pocketCheck)
                 .font(.seed(.headline))
-            Text("作成から24時間は、コードを知っている人なら誰でも写真を受け取れます。受け取る人は「共有」→「コードで写真を受け取る」にコードを貼り付けます。")
+            Text("写真を渡すには、次に共有コードを相手に送ります。受け取る人は「共有」→「コードで写真を受け取る」に貼り付けます。")
                 .font(.seed(.callout)).lineSpacing(3)
-            Text("有効期限の目安　\(receipt.expires.formatted(date: .abbreviated, time: .shortened))\nこの画面を閉じると、コードはもう表示できません。")
+            Text("有効期限の目安　\(receipt.expires.formatted(date: .abbreviated, time: .shortened))\n期限まではコードを知る人なら誰でも受け取れます。画面を閉じると、コードはもう表示できません。")
                 .font(.seed(.footnote))
             ShareLink(item: receipt.code.value) {
                 PaperLabel(title: "共有コードを送る", icon: .pocketSend)
             }.buttonStyle(PaperButton())
         } else {
             if let pendingID {
-                Text("写真を送り直す前に、送信結果を確認してください。アプリを終了すると確認できません。暗号化した写真は最長24時間残る場合があります。")
+                Text("「送信結果を確認」では写真を送り直しません。アプリを終了すると確認できなくなります。暗号化した写真は最長24時間残る場合があります。")
                     .font(.seed(.callout)).lineSpacing(3)
                 Button { submit(checking: pendingID) } label: {
                     PaperLabel(title: "送信結果を確認", icon: .pocketSearch)
@@ -113,8 +113,8 @@ struct FamilyView: View {
                            icon: .pocketLock, size: 28)
             }.buttonStyle(PaperButton(outlined: pendingID != nil))
                 .disabled(prepared?.id != selection.id)
-                .confirmationDialog(replacingID == nil ? "この1枚を共有しますか？" : "同じ写真をもう一度送りますか？",
-                                    isPresented: $confirm, titleVisibility: .visible) {
+                .alert(replacingID == nil ? "この1枚の共有コードを作りますか？" : "同じ写真をもう一度送りますか？",
+                       isPresented: $confirm) {
                     if replacingID != nil {
                         Button("同意してもう一度送る", role: .destructive) { submit() }
                     } else {
@@ -125,7 +125,7 @@ struct FamilyView: View {
                     if replacingID != nil {
                         Text("前の送信が成功していた場合、暗号化した写真がCloudflareに二重に保存されます。それぞれ送信から24時間は取り消せません。相手が保存した写真は残ります。")
                     } else {
-                        Text("写真を暗号化してCloudflareに送ります。共有コードは24時間後に失効し、途中で取り消せません。相手が保存した写真は残ります。")
+                        Text("写真を暗号化してCloudflareに送ります。作成から24時間は、コードを知る人なら誰でも受け取れます。途中で取り消せません。相手が保存した写真は期限後も残ります。")
                     }
                 }
             Link("共有とプライバシー", destination: ObotokPages.privacy)
@@ -141,7 +141,7 @@ struct FamilyView: View {
         } else {
             if let operationFailure { Text(operationFailure).foregroundStyle(Paper.danger) }
             if home.canPost {
-                HouseSendButton(selection: selection, compact: false)
+                HouseSendButton(selection: selection, compact: false) { startedSharing = true }
                     .disabled(prepared?.id != selection.id)
             }
             ForEach(albums.destinations) { album in
@@ -212,7 +212,7 @@ struct FamilyView: View {
             } catch FamilyIssue.busy where id == nil {
                 operationFailure = "今は共有コードを作れません。しばらく待つか、ほかのアプリで写真を送ってください。"
             } catch FamilyIssue.unconfirmed {
-                operationFailure = "共有コードを取得できませんでした。"
+                operationFailure = "写真を送信できたか確認できませんでした。"
             } catch {
                 operationFailure = (error as? FamilyIssue ?? .network).localizedDescription
             }
@@ -265,7 +265,7 @@ struct FamilyView: View {
                     if !working {
                         if let prepared, prepared.id == selection.id {
                             Button {
-                                offeredExport = true
+                                startedSharing = true
                                 export = true
                             } label: {
                                 PaperLabel(title: "ほかのアプリで送る", icon: .pocketSend, size: 28)
@@ -273,7 +273,7 @@ struct FamilyView: View {
                             .padding(.top, 12)
                         }
                         let canBackOut = receipt == nil && pendingID == nil && posted.isEmpty
-                            && operationFailure == nil && !offeredExport
+                            && operationFailure == nil && !startedSharing
                         Button(canBackOut ? "送らずに戻る" : "閉じる") { dismiss() }
                             .font(.seed(.callout, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 48).padding(.top, 9)

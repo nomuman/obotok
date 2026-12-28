@@ -105,32 +105,42 @@ struct ArchiveSearch: View {
             }
             Spacer(minLength: 0)
             Text("\(count)件").font(.seed(.subheadline)).foregroundStyle(Paper.soft)
+                .accessibilityLabel("検索結果、\(count)件")
         }
         .buttonStyle(.plain).padding(.horizontal, 22).padding(.top, 10)
     }
 
     @ViewBuilder private var empty: some View {
         let short = typing && typeSize.isAccessibilitySize
-        if store.records.isEmpty {
+        let miss = SearchMiss(records: store.records, filtered: filtering)
+        switch miss {
+        case .empty:
             ArchivePrompt(image: .firstPhoto, title: "まだ写真がありません",
-                          message: "おたよりを撮ると、紙に書かれた言葉で探せます。",
+                          message: "おたよりや家電のラベルを撮ると、写真に写った言葉や型番で探せます。",
                           button: "最初の1枚を撮る",
                           icon: PaperIcon(.pocketCamera, size: 26), compact: typing, action: capture)
-        } else if filtering {
-            ArchivePrompt(image: .findPaper, title: short ? "一致する写真なし" : "条件に合う写真がありません",
-                          message: query.isEmpty ? "絞り込みを解除すると、すべての写真が表示されます。" : "絞り込みを解除しても、入力した言葉は残ります。",
+        case .filtered:
+            ArchivePrompt(image: .findPaper, title: short ? "該当なし" : "条件に合う写真がありません",
+                          message: query.isEmpty ? "絞り込みを解除すると、すべての写真が表示されます。" : "入力した言葉はそのままで、すべての写真から探せます。",
                           button: "絞り込みを解除",
                           icon: Image(systemName: "line.3.horizontal.decrease.circle"),
                           compact: typing, shortButton: "絞り込み解除") {
                 category = nil
                 shelf = .all
             }
-        } else {
+        case .reading:
+            VStack(spacing: 8) {
+                ProgressView("写真の文字を読み取り中")
+                Text("読み取った文字が検索語と一致すると、ここに写真が表示されます。")
+                    .font(.seed(.subheadline)).multilineTextAlignment(.center)
+            }.frame(maxWidth: .infinity)
+        case .unreadable, .noMatch:
             ArchivePrompt(image: .findPaper, title: short ? "見つかりません" : "見つかりませんでした",
-                          message: "短い言葉か、型番の一部を入力してください。",
-                          button: "検索をやり直す",
-                          icon: PaperIcon(.pocketRetry, size: 25), compact: typing,
-                          shortButton: "検索し直す", action: resetQuery)
+                          message: miss == .unreadable
+                            ? "文字を読み取れなかった写真があります。写真を開くと、もう一度読み取れます。"
+                            : "「遠足」や「5028」など、言葉や型番の一部でも探せます。",
+                          button: "検索語を消す", icon: Image(systemName: "xmark.circle"),
+                          compact: typing, action: resetQuery)
         }
     }
 }

@@ -410,7 +410,7 @@ final class HouseStore: ObservableObject {
             do {
                 try await apply(result, with: client)
                 try await reload(client)
-                if userInitiated { message = "家族プランを復元しました。" }
+                if userInitiated { message = "家族プランの契約を復元しました。" }
             } catch HouseError.transfer where userInitiated {
                 purchaseToMove = result
                 transfer = true

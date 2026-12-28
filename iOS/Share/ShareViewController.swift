@@ -67,7 +67,7 @@ final class ShareViewController: UIViewController {
             } else if failed.count == images.count {
                 showError("写真を保存できませんでした。写真の形式とサイズ、iPhoneの空き容量を確認してください。")
             } else {
-                showError("\(failed.joined(separator: "、"))枚目を保存できませんでした。ほかの写真は保存しました。")
+                showError("\(images.count)枚のうち\(images.count - failed.count)枚を保存しました。\(failed.joined(separator: "、"))枚目は保存できませんでした。")
             }
         }
     }

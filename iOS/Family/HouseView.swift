@@ -74,17 +74,17 @@ struct HouseView: View {
         .onChange(of: phase) { _, phase in
             if phase == .background { code = "" }
         }
-        .alert("家族を作りますか？", isPresented: $creating) {
-            Button("家族を作る") { perform { try await home.start() } }
+        .alert("家族グループを作りますか？", isPresented: $creating) {
+            Button("グループを作る") { perform { try await home.start() } }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("ランダムな識別子と暗号化した鍵をCloudflareに登録します。写真は送信しません。登録は無料です。契約しない場合、登録は7日後に終了します。")
+            Text("作成は無料です。写真は送りません。ランダムな識別子と暗号化した鍵をCloudflareに登録します。7日以内に誰も契約しないと、グループは削除されます。")
         }
-        .confirmationDialog("機種変更の場合は、先にキーチェーンの同期を確認してください。", isPresented: $restoring, titleVisibility: .visible) {
+        .alert("家族プランの契約を復元しますか？", isPresented: $restoring) {
             Button("購入を確認して復元") { perform { try await home.restore() } }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("有効な購入があれば、新しい家族の識別子と暗号化した鍵をCloudflareに登録します。「購入を復元」では、以前の家族で共有した写真は戻りません。")
+            Text("以前の家族の写真や鍵は戻りません。機種変更の場合は、先にiCloudキーチェーンの同期を確認してください。有効な契約があれば、新しいグループの識別子と暗号化した鍵をCloudflareに登録します。")
         }
         .alert("契約をこの家族に移しますか？", isPresented: $home.transfer) {
             Button("契約を移す") { perform { try await home.movePurchase() } }
@@ -136,13 +136,13 @@ struct HouseView: View {
             VStack(alignment: .leading, spacing: 14) {
                 PaperLabel(title: "家族と写真を共有する", icon: .pocketFamily, size: 40)
                     .font(.seed(.title3, weight: .bold))
-                Text("1人の契約で6人まで使えます。選んだ写真は送る前に暗号化します。開けるのは家族だけです。")
+                Text("選んだ写真だけを暗号化して共有します。あとからグループに参加した人も、それまでに共有した写真を見られます。")
                     .font(.seed(.subheadline)).lineSpacing(4)
                 Button("招待コードで参加") { joining = true }.buttonStyle(PaperButton())
-                Button("家族を作る") { creating = true }.buttonStyle(PaperButton(outlined: true))
+                Button("家族グループを作る") { creating = true }.buttonStyle(PaperButton(outlined: true))
             }.padding(.vertical, 6)
         } footer: {
-            Text("家族グループの作成と参加は無料です。作成から7日以内に、家族のうち1人が契約してください。")
+            Text("グループの作成と参加は無料です。写真を共有するには、作成から7日以内に1人が契約します。6人まで一緒に使えます。")
         }
         Section("家族プランに含まれるもの") {
             Label("家族で合計2GB・5万枚まで", systemImage: "photo.on.rectangle")
@@ -154,7 +154,8 @@ struct HouseView: View {
             if !home.loadingProducts && home.offers.count < 2 { retryPrices }
         }
         Section("機種変更・購入の復元") {
-            Text("iCloudキーチェーンの同期を確認してください。鍵が戻らない場合、参加者は作成者に再招待を依頼できます。作成者は、あらかじめ指定した副管理者に復帰を依頼できます。")
+            Text("まずiCloudキーチェーンの同期を確認してください。写真を開く鍵が戻らない場合、参加者は作成者に再招待を、作成者は指定済みの副管理者に復帰を依頼できます。")
+            Text("「購入を復元」で戻るのは契約です。写真や鍵は戻りません。")
             Button("作成者として復帰") { home.message = nil; recovering = true }
             Button("購入を復元") { restoring = true }
             Button("サブスクリプションを管理") { managing = true }
@@ -179,7 +180,7 @@ struct HouseView: View {
             } else if state.active {
                 Text("契約の状態を確認できません。インターネットに接続し、家族の情報を再読み込みしてください。")
             } else {
-                Text("契約が終了しました。\(state.removal.formatted(date: .abbreviated, time: .shortened))までに必要な写真を自分のObotokに保存してください。")
+                Text("契約が終了しました。再契約しない場合、共有写真は\(state.removal.formatted(date: .abbreviated, time: .shortened))に削除されます。それまでに「家族の写真」から必要な写真を保存してください。")
                     .foregroundStyle(Paper.danger)
             }
         }
@@ -202,7 +203,7 @@ struct HouseView: View {
                         HStack {
                             if person.id == state.owner { Text("作成者") }
                             if person.id == state.deputy { Text("副管理者") }
-                            if person.id == state.payer && home.paid { Text("契約中") }
+                            if person.id == state.payer && home.paid { Text("契約者") }
                         }.font(.seed(.footnote)).foregroundStyle(Paper.soft)
                     }
                     Spacer()
@@ -255,8 +256,9 @@ struct HouseView: View {
                     .font(.seed(.title3, weight: .bold))
                 Text("1人の契約で6人まで利用できます")
                     .font(.seed(.headline, weight: .bold))
-                Text("選んだ写真だけを暗号化して共有します。保存できるのは家族全員で合計2GB、最大5万枚です。全員がPDFとテキストを書き出せます。")
+                Text("選んだ写真を暗号化して、家族で合計2GB・5万枚まで共有できます。全員がPDFとテキストを書き出せます。")
                     .font(.seed(.subheadline)).lineSpacing(3)
+                Text("月額・年額ともに自動更新です。").font(.seed(.subheadline, weight: .bold))
                 ForEach(home.offers, id: \.id) { product in
                     Button {
                         perform { try await home.book(product) }
@@ -269,7 +271,7 @@ struct HouseView: View {
                 if !home.loadingProducts && home.offers.count < 2 { retryPrices }
                 Button("購入を復元") { perform { try await home.restore() } }
                     .buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44)
-                Text("契約は自動更新です。解約は更新日の24時間前までに「サブスクリプションを管理」から手続きしてください。契約終了後も90日間は写真を見たり保存したりできます。その後、共有写真は削除されます。")
+                Text("解約は更新日の24時間前までに「サブスクリプションを管理」から手続きしてください。契約終了後も90日間は写真を見たり保存したりできます。再契約しなければ、その後、共有写真は削除されます。")
                     .font(.seed(.footnote)).foregroundStyle(Paper.soft).lineSpacing(3)
                 HStack {
                     Link("利用規約", destination: ObotokPages.terms)
@@ -299,7 +301,8 @@ struct HouseView: View {
     }
 
     private var joinSheet: some View {
-        NavigationStack {
+        let correction = SharingCodeField.invitation.correction(for: code)
+        return NavigationStack {
             Form {
                 Section {
                     SecureField("招待コード", text: $code,
@@ -307,16 +310,16 @@ struct HouseView: View {
                         .accessibilityLabel("OF1で始まる招待コード")
                         .autocorrectionDisabled().textInputAutocapitalization(.never).textContentType(.oneTimeCode)
                         .privacySensitive()
-                } header: { Text("家族の招待コード") }
-                footer: { Text("信頼できる家族から受け取ったコードだけを使ってください。参加用の識別子と暗号化した鍵をCloudflareに登録します。参加しても写真は送られません。") }
-                if let message = home.message { Text(message).foregroundStyle(Paper.danger) }
-                Button("この家族に参加") {
+                } header: { Text("「OF1」で始まる招待コード") }
+                footer: { Text("信頼できる家族から届いたコードを貼り付けてください。参加しても自分の写真は送られません。参加用の識別子と暗号化した鍵をCloudflareに登録します。") }
+                if let message = correction ?? home.message { Text(message).foregroundStyle(Paper.danger) }
+                Button("グループに参加") {
                     let captured = code
                     perform {
                         try await home.start(code: captured)
                         joining = false
                     }
-                }.disabled(code.isEmpty || home.busy)
+                }.disabled(correction != nil || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || home.busy)
                 if home.busy { ProgressView() }
             }
             .navigationTitle("招待で参加").navigationBarTitleDisplayMode(.inline)
@@ -331,13 +334,13 @@ struct HouseView: View {
                     if let invite = home.invite {
                         PaperLabel(title: "家族を1人招待", icon: .pocketInvite, size: 40)
                             .font(.seed(.title2, weight: .bold))
-                        Text("このコードは最長24時間、1回だけ使えます。参加した人は過去の写真も見られます。招待する本人だけが受け取れる方法で送ってください。")
+                        Text("招待コードを使うと、これまでに共有した写真も見られます。招待する本人だけに送ってください。コードは最長24時間、1回だけ使えます。")
                         ShareLink(item: invite) {
                             PaperLabel(title: "招待コードを送る", icon: .pocketSend)
                         }.buttonStyle(PaperButton())
                         Text("受け取った人は「共有」で「家族プラン」を開き、「招待コードで参加」にコードを貼り付けます。")
                             .font(.seed(.subheadline))
-                        Text("送り先を間違えたときは、すぐに招待を取り消してください。")
+                        Text("送り先を間違えたら、参加前は「招待を取り消す」、参加後は「管理」→「メンバーから外す」を選んでください。保存された写真は相手に残ります。")
                             .font(.seed(.footnote)).foregroundStyle(Paper.soft)
                     } else { Text("この招待は終了しました。") }
                 }.padding(24)
@@ -417,12 +420,12 @@ private struct HouseDeputyPanel: View {
                 }
             } else {
                 Text("あなたは副管理者です。作成者が鍵を失ったときだけ、本人と一緒に手続きしてください。")
-                Button("作成者を再招待") { confirming = true }
+                Button("復帰コードを発行") { confirming = true }
                     .disabled(!state.canRecover(home.member) || !home.untrusted.isEmpty)
             }
         }
         .onChange(of: state.recovery?.hash) { _, _ in number = "" }
-        .confirmationDialog("作成者の復帰コードを発行しますか？", isPresented: $confirming, titleVisibility: .visible) {
+        .alert("作成者の復帰コードを発行しますか？", isPresented: $confirming) {
             Button("復帰コードを発行（15分間）") { Task { await home.run { try await home.beginRecovery() } } }
             Button("キャンセル", role: .cancel) {}
         } message: {
@@ -440,6 +443,7 @@ private struct HouseReturnView: View {
     @State private var closing = false
 
     var body: some View {
+        let correction = SharingCodeField.recovery.correction(for: code)
         NavigationStack {
             Form {
                 if let pending {
@@ -472,13 +476,13 @@ private struct HouseReturnView: View {
                                     code = ""
                                 }
                             }
-                        }.disabled(code.isEmpty)
-                    } header: { Text("副管理者から届いたコード") }
+                        }.disabled(correction != nil || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    } header: { Text("「OR1」で始まる復帰コード") }
                     footer: {
-                        Text("副管理者に「作成者を再招待」から復帰コードを送ってもらってください。コードは最長15分、1回だけ使えます。")
+                        Text("副管理者に「復帰コードを発行」から送ってもらい、ここに貼り付けます。コードは最長15分、1回だけ使えます。")
                     }
                 }
-                if let message = home.message { Text(message).foregroundStyle(Paper.danger) }
+                if let message = correction ?? home.message { Text(message).foregroundStyle(Paper.danger) }
                 if home.busy { ProgressView() }
             }
             .disabled(home.busy)
@@ -488,9 +492,11 @@ private struct HouseReturnView: View {
                     if pending != nil { closing = true } else { dismiss() }
                 }.disabled(home.busy)
             }
-            .confirmationDialog("再開には新しい復帰コードが必要です。閉じますか？", isPresented: $closing, titleVisibility: .visible) {
+            .alert("作成者の復帰を中断しますか？", isPresented: $closing) {
                 Button("中断して閉じる", role: .destructive) { dismiss() }
                 Button("復帰を続ける", role: .cancel) {}
+            } message: {
+                Text("再開するには、副管理者に新しい復帰コードを発行してもらう必要があります。")
             }
             .onChange(of: phase) { _, phase in
                 if phase == .background { code = "" }

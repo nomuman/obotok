@@ -141,8 +141,13 @@ struct PlusView: View {
                         Button("テキストを保存") { prepare(record, type: .plainText) }
                             .buttonStyle(PaperButton(outlined: true))
                             .disabled(record.pages.contains(where: \.pending) || record.pages.allSatisfy { $0.text.isEmpty })
-                        if record.pages.contains(where: \.pending) { Text("文字を読み取り中です。") }
-                        else if record.pages.contains(where: { $0.text.isEmpty }) { Text("文字を読み取れなかったページがあります。") }
+                        if record.pages.contains(where: \.pending) {
+                            Text("文字を読み取り中です。写真は先にPDFで保存できます。")
+                        } else if record.pages.allSatisfy({ $0.text.isEmpty }) {
+                            Text("保存できる文字がありません。写真を残すには「PDFを保存」を選んでください。")
+                        } else if record.pages.contains(where: { $0.text.isEmpty }) {
+                            Text("文字を読み取れなかったページには「読み取り結果なし」と記載します。")
+                        }
                     } else {
                         Text("一覧から記録を開き、右上の「…」から「PDF・テキスト書き出し」を選びます。")
                     }
@@ -160,6 +165,8 @@ struct PlusView: View {
                     if plus.busy { ProgressView("App Storeに確認中") }
                     if let message = plus.message { Text(message).foregroundStyle(Paper.danger) }
                     Button("購入を復元") { Task { await plus.restore() } }.frame(maxWidth: .infinity, minHeight: 44)
+                    Text("購入済みのPlusをこのiPhoneで使えます。写真や記録は戻りません。")
+                        .font(.seed(.footnote)).foregroundStyle(Paper.soft)
                 }
                 Link("プライバシーポリシー", destination: ObotokPages.privacy)
                     .font(.seed(.footnote)).underline()

@@ -597,9 +597,13 @@ struct HomeView: View {
         }
         if saved > 0 { adding = nil; last = nil }
         if Task.isCancelled {
-            error = "取り込みを止めました。\(batch.count)枚のうち\(saved)枚を保存しました。"
+            error = saved == 0
+                ? "取り込みを止めました。保存した写真はありません。"
+                : "取り込みを止めました。\(batch.count)枚のうち\(saved)枚を保存しました。"
+        } else if saved == 0 {
+            error = "写真を取り込めませんでした。元の写真は変更していません。写真の形式とiPhoneの空き容量を確認してください。"
         } else if !failed.isEmpty {
-            error = "\(failed.joined(separator: "、"))枚目を取り込めませんでした。\(batch.count)枚のうち\(saved)枚を保存しました。元の写真は残っています。"
+            error = "\(batch.count)枚のうち\(saved)枚を保存しました。\(failed.joined(separator: "、"))枚目は取り込めませんでした。元の写真は変更していません。"
         } else {
             sound.play(.saved)
             guard deferredEntry == nil else { return }

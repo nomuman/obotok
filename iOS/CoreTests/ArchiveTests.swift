@@ -106,22 +106,87 @@ final class ArchiveTests: XCTestCase {
         var notice = sample("持参日 2027年1月8日\n牛乳パックを洗って乾かす")
         let proposal = try XCTUnwrap(notice.suggestion(now: now, calendar: calendar))
         let due = notice.widgetDeadline
-        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: true, hasIssue: true), .unbooked)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: true, issue: .notAllowed), .unbooked)
         notice.reminder = proposal
-        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, hasIssue: false), .checking)
-        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, hasIssue: true), .unconfirmed)
-        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: true, hasIssue: true), .scheduled)
-        XCTAssertEqual(notice.reminderStatus(now: proposal, confirmed: true, hasIssue: false), .elapsed)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, issue: nil), .checking)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, issue: .unconfirmed), .unconfirmed)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, issue: .notAllowed), .disabled)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, issue: .limit(0)), .limited)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: false, issue: .limit(60)), .limited)
+        XCTAssertEqual(notice.reminderStatus(now: now, confirmed: true, issue: .limit(60)), .scheduled)
+        XCTAssertEqual(notice.reminderStatus(now: proposal, confirmed: true, issue: .notAllowed), .elapsed)
         XCTAssertEqual(notice.widgetDeadline, due)
         XCTAssertNotEqual(notice.widgetDeadline, proposal)
     }
 
     func testReminderSummariesDistinguishSuggestionsFromConfirmedBookings() {
-        let states: [ReminderStatus] = [.unbooked, .checking, .unconfirmed, .scheduled, .elapsed]
+        let states = ReminderStatus.allCases
         XCTAssertEqual(Set(states.map(\.summary)).count, states.count)
         XCTAssertEqual(states.filter { $0.summary.contains("予約済み") }, [.scheduled])
         XCTAssertTrue(ReminderStatus.unbooked.summary.contains("未予約"))
         XCTAssertEqual(ReminderStatus.elapsed.summary, "通知時刻を過ぎました")
+    }
+
+    func testReminderTimingUsesTheSelectedDayAndOnlyOneReliableDeadline() throws {
+        let notice = sample("工作\n持参日 2027年1月8日\n牛乳パックを洗って乾かす")
+        let proposal = try XCTUnwrap(notice.suggestion(now: now, calendar: calendar))
+        XCTAssertEqual(notice.reminderTiming(proposal), "持参日の2日前")
+        let dayBefore = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: proposal))
+        XCTAssertEqual(notice.reminderTiming(dayBefore), "持参日の前日")
+        let sameDay = try XCTUnwrap(calendar.date(byAdding: .day, value: 2, to: proposal))
+        XCTAssertEqual(notice.reminderTiming(sameDay), "持参日当日")
+        XCTAssertNil(notice.reminderTiming(sameDay.addingTimeInterval(86400)))
+        XCTAssertNil(sample("持参日 1月8日").reminderTiming(proposal))
+        XCTAssertNil(sample("持参日 2027年1月8日\n提出期限 2027年1月7日").reminderTiming(proposal))
+        XCTAssertNil(sample("持参日 2027年1月8日", confidence: 0.1).reminderTiming(proposal))
+        XCTAssertNil(sample("型番 FN-5028K").reminderTiming(proposal))
+    }
+
+    func testSavedPhotoHasDistinctReadingStatusAndKeepsItsName() {
+        var record = sample("")
+        record.pages[0].pending = true
+        XCTAssertEqual(record.archiveHeading, "写真は保存済みです")
+        XCTAssertEqual(record.reviewMessage, "文字を読み取っています")
+        XCTAssertEqual(record.title, "読み取り中")
+        record.pages[0].pending = false
+        record.pages[0].failed = true
+        XCTAssertEqual(record.archiveHeading, "写真は保存済みです")
+        XCTAssertTrue(record.reviewMessage?.contains("文字を読み取れませんでした") == true)
+        record.alias = "寝室の加湿器"
+        XCTAssertEqual(record.archiveHeading, record.alias)
+        record.pages[0].failed = false
+        record.pages[0].text = "FN-5028K"
+        XCTAssertNil(record.reviewMessage)
+        XCTAssertEqual(record.archiveHeading, record.alias)
+        record.alias = ""
+        XCTAssertEqual(record.archiveHeading, "FN-5028K")
+    }
+
+    func testSearchGuidanceDistinguishesIncompleteReadingFromNoMatch() {
+        var record = sample("型番 FN-5028K")
+        XCTAssertEqual(SearchMiss(records: [record], filtered: false), .noMatch)
+        record.pages[0].failed = true
+        XCTAssertEqual(SearchMiss(records: [record], filtered: false), .unreadable)
+        record.pages.append(sample("別紙").pages[0])
+        record.pages[1].pending = true
+        XCTAssertEqual(SearchMiss(records: [record], filtered: false), .reading)
+        XCTAssertEqual(SearchMiss(records: [record], filtered: true), .filtered)
+        XCTAssertEqual(SearchMiss(records: [], filtered: true), .empty)
+    }
+
+    func testWrongCodeExplainsWhereToUseItWithoutRepeatingInput() {
+        for field in SharingCodeField.allCases {
+            XCTAssertNil(field.correction(for: "123"))
+            for other in SharingCodeField.allCases {
+                let message = field.correction(for: " \(other.rawValue).sample\n")
+                if field == other {
+                    XCTAssertNil(message)
+                } else {
+                    XCTAssertTrue(message?.contains(other.destination) == true)
+                    XCTAssertFalse(message?.contains("sample") == true)
+                }
+            }
+        }
     }
 
     func testPreparationDoesNotOverrideExceptionsOrReadAnUnrelatedPage() {
