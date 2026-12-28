@@ -6,10 +6,10 @@ enum PhotoTool: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .note: return "次回の自分に付箋を残す"
+        case .note: return "付箋を残す"
         case .timer: return "レシピタイマー"
         case .packing: return "絵で見る持ち物"
-        case .timetable: return "次の出発を調べる"
+        case .timetable: return "次の発車時刻を見る"
         case .route: return "帰り道をたどる"
         case .reference: return "別紙とつなぐ"
         case .seat: return "座席表で見る"
@@ -214,7 +214,7 @@ extension CapturePage {
         }
         if let route = tools.route { return route.arrived ? "到着しました" : "帰り道をたどる" }
         if let plan = tools.pace { return plan.remaining == 0 ? "宿題おわり！" : "残り\(plan.remaining)ページ" }
-        if let note = tools.note { return "次の\(note.topic)にメモあり" }
+        if let note = tools.note { return "「\(note.topic)」の付箋" }
         if let seat = tools.seat { return seat.code + "の座席表" }
         if tools.reference != nil { return "別紙あり" }
         return tools.preferred?.title

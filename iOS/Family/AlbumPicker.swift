@@ -96,7 +96,10 @@ struct AlbumPicker: View {
                         .accessibilityValue(shared ? "追加済み" : index == nil ? "未選択" : "選択済み")
                     }
                 }.padding()
-                if pages.isEmpty { Text("選べる写真がありません").foregroundStyle(.secondary) }
+                if pages.isEmpty {
+                    Text(archive.records.isEmpty ? "Obotokにまだ写真がありません" : "検索した言葉が見つかりませんでした")
+                        .foregroundStyle(.secondary)
+                }
             }
             .searchable(text: $query, prompt: "手元の写真を探す")
             .background(Paper.page)
@@ -105,7 +108,7 @@ struct AlbumPicker: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if let message { Text(message).foregroundStyle(Paper.danger) }
-                    Text("写っている名前や住所も、今後参加する人を含め全員に見えます。")
+                    Text("写真に写った名前や住所は、あとから参加する人を含め全員に見えます。")
                         .font(.seed(.footnote)).foregroundStyle(Paper.soft)
                     Button(progress ?? "\(selected.count)枚を追加", action: send)
                         .buttonStyle(PaperButton()).disabled(selected.isEmpty)
@@ -129,7 +132,7 @@ struct AlbumPicker: View {
                     sent.insert(item.id)
                     selected.removeAll { $0.id == item.id }
                 } catch {
-                    message = "\(i)枚を追加。残り\(selected.count)枚です。\(AlbumIssue.explain(error))"
+                    message = "\(batch.count)枚のうち\(i)枚を追加しました。\(AlbumIssue.explain(error))"
                     return
                 }
             }

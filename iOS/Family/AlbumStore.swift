@@ -7,27 +7,27 @@ enum AlbumIssue: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "この環境ではiCloud共有を利用できません。"
-        case .account: return "設定でiCloudにサインインし、Obotokの利用を許可してください。"
-        case .permission: return "このアルバムには追加できません。共有の設定を確認してください。"
-        case .changed: return "共有の設定が変わりました。更新して送り先を確かめてください。"
+        case .unavailable: return "このiPhoneではiCloudの共有アルバムを使えません。"
+        case .account: return "iPhoneの「設定」でiCloudにサインインし、ObotokにiCloudの使用を許可してください。"
+        case .permission: return "このアルバムでは操作を続けられません。共有設定を確認してください。"
+        case .changed: return "アルバムの状態を確認できません。一覧を更新し、共有先を確認してください。"
         case .image: return "写真を読み込めませんでした。"
-        case .exists: return "この写真はすでに共有されています。"
-        case .invitation: return "この招待は使えません。新しい招待を受け取ってください。"
+        case .exists: return "アルバムに変更がありました。一覧を更新して写真や設定を確認してください。"
+        case .invitation: return "この招待は使えません。作成者にもう一度招待してもらってください。"
         }
     }
 
     static func explain(_ error: Error) -> String {
         if let issue = error as? Self { return issue.localizedDescription }
-        guard let cloud = error as? CKError else { return "処理できませんでした。もう一度試してください。" }
+        guard let cloud = error as? CKError else { return "アルバムを操作できませんでした。一覧を更新して、もう一度試してください。" }
         switch cloud.code {
         case .notAuthenticated: return account.localizedDescription
-        case .networkUnavailable, .networkFailure: return "通信できません。接続を確認してください。"
+        case .networkUnavailable, .networkFailure: return "iCloudに接続できません。インターネット接続を確認してください。"
         case .quotaExceeded: return "共有先のiCloudに空き容量がありません。"
         case .permissionFailure, .unknownItem, .zoneNotFound, .userDeletedZone:
             return changed.localizedDescription
         case .serverRecordChanged: return exists.localizedDescription
-        default: return "iCloudに接続できませんでした。時間をおいて試してください。"
+        default: return "iCloudでの操作が完了しませんでした。しばらく待ってから、もう一度試してください。"
         }
     }
 }

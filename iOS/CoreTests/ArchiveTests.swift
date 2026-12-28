@@ -116,6 +116,14 @@ final class ArchiveTests: XCTestCase {
         XCTAssertNotEqual(notice.widgetDeadline, proposal)
     }
 
+    func testReminderSummariesDistinguishSuggestionsFromConfirmedBookings() {
+        let states: [ReminderStatus] = [.unbooked, .checking, .unconfirmed, .scheduled, .elapsed]
+        XCTAssertEqual(Set(states.map(\.summary)).count, states.count)
+        XCTAssertEqual(states.filter { $0.summary.contains("予約済み") }, [.scheduled])
+        XCTAssertTrue(ReminderStatus.unbooked.summary.contains("未予約"))
+        XCTAssertEqual(ReminderStatus.elapsed.summary, "通知時刻を過ぎました")
+    }
+
     func testPreparationDoesNotOverrideExceptionsOrReadAnUnrelatedPage() {
         for title in ["持参日 2027年1月8日 延期", "持参日 1月8日", "持参日 2027年1月8日\n実施日 2027年1月9日"] {
             let item = sample(title + "\n牛乳パックを洗って乾かす")

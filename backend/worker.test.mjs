@@ -120,6 +120,8 @@ test('public guidance distinguishes restoration, unencrypted copies and uncertai
   const privacy = await read('privacy')
   assert.match(support, /ファイルごとに別の記録/)
   assert.match(support, /送信結果を確認/)
+  assert.match(support, /「共有コードを送る」/)
+  assert.match(support, /「写真を確認する」.*「自分のObotokに保存」/)
   for (const page of [support, privacy]) {
     assert.match(page, /元画像をコピー[^<]*暗号化され/)
     assert.match(page, /復元キー/)

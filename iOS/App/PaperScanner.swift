@@ -33,7 +33,7 @@ struct PaperScanner: View {
                 }.ignoresSafeArea()
             }
         }
-        .alert(scan == nil ? "スキャンできませんでした" : "保存が途中です", isPresented: $failed) {
+        .alert(scan == nil ? "スキャンできませんでした" : "未保存のページがあります", isPresented: $failed) {
             if scan != nil {
                 Button("続きから保存") { attempt = UUID() }
                 Button("未保存のページを破棄", role: .destructive) { finish(saved == 0 ? nil : target) }
@@ -42,9 +42,9 @@ struct PaperScanner: View {
             }
         } message: {
             if let scan {
-                Text("\(scan.pageCount)ページのうち\(saved)ページを保存しました。空き容量を確認して、アプリを閉じる前に再試行してください。")
+                Text("\(scan.pageCount)ページのうち\(saved)ページを保存しました。空き容量を確認し、アプリを閉じる前に「続きから保存」を押してください。")
             } else {
-                Text("カメラの使用許可を確認し、もう一度お試しください。")
+                Text("「設定」でカメラの使用が許可されているか確認し、もう一度スキャンしてください。")
             }
         }
     }

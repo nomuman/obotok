@@ -16,14 +16,16 @@ private struct ToolAlarmStatus: View {
 
     var body: some View {
         if store.scheduled.contains(id) {
-            Label("通知を予約済み", systemImage: "bell.fill")
+            Label(ReminderStatus.scheduled.summary, systemImage: "bell.fill")
                 .font(.seed(.footnote)).foregroundStyle(Paper.soft)
         } else if let issue = store.schedulingIssue {
             if case .notAllowed = issue, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                 Link("通知がオフです。設定を開く", destination: url)
                     .font(.seed(.subheadline, weight: .bold)).frame(minHeight: 44)
-            } else {
+            } else if case .limit = issue {
                 ToolText(text: "通知は未予約です。" + issue.message)
+            } else {
+                ToolText(text: issue.message)
             }
         } else {
             ToolText(text: "通知の予約を確認中")
@@ -73,7 +75,7 @@ struct RecipeTimerView: View {
                         HStack {
                             if timer.end != nil { ToolAlarmStatus(id: timer.id) }
                             Spacer()
-                            Button("やめる") { reset() }.frame(minHeight: 44)
+                            Button("タイマーを取り消す") { reset() }.frame(minHeight: 44)
                         }
                     } else {
                         Label("\(RecipeTimer.duration(timer.seconds))のタイマーが終了", systemImage: "checkmark.circle.fill")
@@ -81,7 +83,7 @@ struct RecipeTimerView: View {
                     }
                     if let next = timer.next { nextStep(next, done: remaining == 0) }
                     if remaining == 0 {
-                        Button("もう一度使う", systemImage: "arrow.clockwise") { reset() }
+                        Button("タイマーの設定に戻る", systemImage: "arrow.clockwise") { reset() }
                             .buttonStyle(PaperButton(outlined: true))
                     }
                 }
@@ -183,12 +185,14 @@ struct TimetableView: View {
                             }.padding(12).background(Paper.sheet, in: RoundedRectangle(cornerRadius: 10))
                         }
                     } else {
-                        Text("この時刻表では本日の便は終了です").font(.seed(.headline, weight: .bold))
+                        Text("この時刻表では、今日の最終便の時刻を過ぎました。").font(.seed(.headline, weight: .bold))
                     }
                 }
             }
             ToolText(text: table.text)
-            ToolText(text: "写真の時刻が基準です。運行状況は反映されません。")
+            ToolText(text: page.tools?.timetable == nil
+                         ? "写真から読み取った時刻です。遅れや運休は反映されません。"
+                         : "入力した時刻です。遅れや運休は反映されません。")
         } else if tables.isEmpty {
             ToolText(text: "写真を見ながら、使う便の時刻を入力できます。")
         }
@@ -197,17 +201,17 @@ struct TimetableView: View {
                 .frame(minHeight: 44)
             if page.tools?.timetable != nil {
                 Spacer()
-                Button("読み取りに戻す") {
+                Button("入力した時刻を消す") {
                     store.updateTools(page) { $0.timetable = nil }
                 }.frame(minHeight: 44)
             }
         }.font(.seed(.subheadline))
         .sheet(isPresented: $editing) {
             let times = DepartureTable.times(in: input)
-            ToolEditor(title: "出発する時刻", saveTitle: "保存", valid: !times.isEmpty) {
+            ToolEditor(title: "発車時刻", saveTitle: "保存", valid: !times.isEmpty) {
                 store.updateTools(page) { $0.timetable = times.map(DepartureTable.clock).joined(separator: " ") }
             } content: {
-                Section("使う曜日・行き先の時刻") {
+                Section("乗る曜日と行き先の発車時刻") {
                     TextField("例　16:28 17:04 17:32", text: $input, axis: .vertical).lineLimit(3...10)
                     Text("保存する時刻　" + times.map(DepartureTable.clock).joined(separator: "　"))
                 }
@@ -241,15 +245,15 @@ struct ReplyCheckView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         switch check.answer {
                         case .received:
-                            heading("結果を確認できました")
+                            heading("返事を確認済み")
                             Button("選び直す", systemImage: "arrow.uturn.backward") { answer(.waiting) }
                                 .frame(minHeight: 44)
                         case .missing:
-                            heading("まだ届いていないとき")
+                            heading("返事はまだ届いていません")
                             if let contact = hints.contact {
                                 Text(contact).textSelection(.enabled)
-                            } else { ToolText(text: "写真の問い合わせ先を確認しましょう。") }
-                            Button("その後、届いた") { answer(.received) }.buttonStyle(PaperButton())
+                            } else { ToolText(text: "写真に問い合わせ先がないか確認してください。") }
+                            Button("返事が届いた") { answer(.received) }.buttonStyle(PaperButton())
                             Button("もう一度確認する日時を決める") { openEditor() }.frame(minHeight: 44)
                         case .waiting:
                             if check.due > time.date {
@@ -270,7 +274,7 @@ struct ReplyCheckView: View {
                 HStack {
                     if check.answer == .waiting { Button("日時を変更") { openEditor() }.frame(minHeight: 44) }
                     Spacer()
-                    Button("設定を取り消す") { store.updateTools(page) { $0.reply = nil } }.frame(minHeight: 44)
+                    Button("返事の確認をやめる") { store.updateTools(page) { $0.reply = nil } }.frame(minHeight: 44)
                 }.font(.seed(.subheadline))
             } else {
                 heading("返事が届いたか確認する")
@@ -289,7 +293,7 @@ struct ReplyCheckView: View {
                 Section {
                     DatePicker("確認する日時", selection: $due, in: Date()...).datePickerStyle(.compact)
                 } footer: {
-                    Text("この写真を開く通知です。メールの中身は読みません。")
+                    Text("通知をタップすると、この写真が開きます。Obotokがメールを読むことはありません。")
                 }
             }.presentationDetents([.medium, .large])
         }

@@ -27,7 +27,7 @@ struct SoundSettings: View {
         } header: {
             Text("サウンド")
         } footer: {
-            Text("撮影中はBGMが止まります。消音モードではどちらも鳴りません。")
+            Text("撮影中はBGMが止まります。消音モードではBGMも効果音も鳴りません。")
         }
     }
 }

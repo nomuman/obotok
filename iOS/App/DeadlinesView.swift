@@ -92,7 +92,7 @@ struct DeadlinesView: View {
                             }
                             if record.superseded == true { Text("変更のお知らせあり") }
                             if let alarm = record.reminder {
-                                Text("通知時刻を経過　\(PrintDate.dated(alarm, year: true)) \(PrintDate.time(alarm))")
+                                Text("\(ReminderStatus.elapsed.rawValue)　\(PrintDate.dated(alarm, year: true)) \(PrintDate.time(alarm))")
                             }
                         }
                         .font(.seed(.footnote)).foregroundStyle(Paper.soft)
@@ -113,12 +113,12 @@ struct DeadlinesView: View {
     @ViewBuilder private var empty: some View {
         if store.records.isEmpty {
             ArchivePrompt(image: .deskCalendar, title: "期限や通知はありません",
-                          message: "おたよりから読み取った提出期限や\n持参日の候補が並びます。",
+                          message: "おたよりを撮ると、提出期限や持参日の候補をここで確認できます。",
                           button: "おたよりを撮る", icon: PaperIcon(.pocketCamera, size: 26), action: capture)
         } else {
             let finished = store.records.allSatisfy(\.isCompleted)
             ArchivePrompt(image: .deskCalendar, title: "期限や通知はありません",
-                          message: finished ? "完了した写真の期限は表示されません。" : "撮った写真を開いて、通知する日時を選べます。",
+                          message: finished ? "すべて完了しました。記録は一覧で確認できます。" : "一覧で写真を開くと、通知する日時を選べます。",
                           button: "すべての写真を見る", icon: PaperIcon(.pocketTray, size: 26), action: showArchive)
         }
     }

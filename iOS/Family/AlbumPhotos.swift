@@ -28,12 +28,14 @@ struct AlbumPhotos: View {
         ScrollView {
             if !term.isEmpty && !posts.isEmpty {
                 if readings.count + failedReads.count < posts.count {
-                    ProgressView("端末で文字を読み取り中　\(readings.count) / \(posts.count)")
+                    ProgressView("このiPhoneで文字を読み取り中　\(readings.count + failedReads.count) / \(posts.count)")
+                } else if readings.isEmpty {
+                    Text("写真の文字を読み取れませんでした")
                 } else if filtered.isEmpty {
-                    Text("読み取れた写真に一致はありません")
+                    Text(failedReads.isEmpty ? "見つかりませんでした" : "読み取れた範囲では見つかりませんでした")
                 }
                 if !failedReads.isEmpty {
-                    Button("\(failedReads.count)枚を再試行") { failedReads.removeAll(); retry = UUID() }
+                    Button("\(failedReads.count)枚をもう一度読み取る") { failedReads.removeAll(); retry = UUID() }
                 }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 18) {
@@ -86,7 +88,7 @@ struct AlbumPhotos: View {
             } else if loading && posts.isEmpty {
                 ProgressView()
             } else if posts.isEmpty {
-                Text("共有した写真がここに並びます。").foregroundStyle(.secondary)
+                Text(group.canSend ? "「写真を追加」で共有する写真を選べます。" : "このアルバムにはまだ写真がありません。").foregroundStyle(.secondary)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -168,7 +170,7 @@ private struct FamilyPreview: View {
                     ZoomableImage(image: image, title: "共有された写真", zoomed: $zoomed)
                         .privacySensitive()
                     if let importPhoto, let bytes {
-                        Button(imported ? "手元に保存しました" : "自分のObotokに保存") {
+                        Button(imported ? "Obotokに保存しました" : "自分のObotokに保存") {
                             perform {
                                 _ = try await importPhoto(bytes)
                                 imported = true
@@ -197,7 +199,7 @@ private struct FamilyPreview: View {
                     Button("写真を送る", systemImage: "square.and.arrow.up") { exporting = true }
                         .disabled(image == nil || busy)
                     if group.owned || (post.mine && group.canSend) {
-                        Button("共有分を削除", systemImage: "trash", role: .destructive) { confirming = true }
+                        Button("共有した写真を削除", systemImage: "trash", role: .destructive) { confirming = true }
                             .disabled(busy)
                     }
                 }
@@ -205,8 +207,8 @@ private struct FamilyPreview: View {
             .sheet(isPresented: $exporting) {
                 if let image { FamilyExport(photo: image) }
             }
-            .alert("共有分を削除しますか？", isPresented: $confirming) {
-                Button("削除", role: .destructive) {
+            .alert("共有した写真を削除しますか？", isPresented: $confirming) {
+                Button("共有した写真を削除", role: .destructive) {
                     perform {
                         try await store.withdraw(post, in: group)
                         withdrawn()
@@ -215,7 +217,7 @@ private struct FamilyPreview: View {
                 }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("共有アルバムから消えます。すでに各自が保存したコピーは残ります。")
+                Text("参加者全員の画面からこの写真が消えます。各自が保存したコピーは残ります。")
             }
         }
         .interactiveDismissDisabled(busy || zoomed)

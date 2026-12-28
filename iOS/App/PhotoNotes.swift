@@ -21,7 +21,7 @@ struct PhotoNoteView: View {
                 }.frame(minHeight: 44)
             } else {
                 Button { source = previous } label: {
-                    sticky(lastYear ? "去年の自分から" : "前回の自分から", date: previous.createdAt,
+                    sticky(lastYear ? "去年の付箋" : "前回の付箋", date: previous.createdAt,
                            note: note, action: lastYear ? "去年の写真を見る" : "前回の写真を見る")
                 }
                 .buttonStyle(PressStyle())
@@ -38,16 +38,16 @@ struct PhotoNoteView: View {
         }
         if let note = page.tools?.note {
             Button { edit(note) } label: {
-                sticky("次の\(note.topic)に残すメモ", date: nil, note: note, action: "書き直す")
+                sticky("「\(note.topic)」の付箋", date: nil, note: note, action: "書き直す")
             }
             .buttonStyle(PressStyle())
-            Button("メモを取り消す") { removing = true }
+            Button("付箋を削除") { removing = true }
                 .font(.seed(.subheadline)).frame(minHeight: 44)
-                .confirmationDialog("次回のメモを削除しますか？", isPresented: $removing, titleVisibility: .visible) {
-                    Button("削除", role: .destructive) { store.updateTools(page) { $0.note = nil } }
+                .confirmationDialog("この付箋を削除しますか？", isPresented: $removing, titleVisibility: .visible) {
+                    Button("付箋を削除", role: .destructive) { store.updateTools(page) { $0.note = nil } }
                 }
         } else {
-            Button(event.map { "次の\($0)にメモを残す" } ?? "次回の自分にメモを残す", systemImage: "square.and.pencil") {
+            Button(event.map { "次の\($0)に付箋を残す" } ?? "付箋を残す", systemImage: "square.and.pencil") {
                 edit(nil)
             }.buttonStyle(PaperButton(outlined: true))
         }
@@ -61,8 +61,8 @@ struct PhotoNoteView: View {
                 } content: {
                     Section {
                         TextField("例　運動会", text: $topic)
-                    } header: { Text("次の写真で探す言葉") } footer: {
-                        Text("次に撮った写真の文字や呼び名に、この言葉があるときに表示します。")
+                    } header: { Text("付箋を表示する言葉（2〜40文字）") } footer: {
+                        Text("次に同じ行事の写真を撮ると、写真の文字や呼び名をもとに付箋を表示します。")
                     }
                     Section("メモ") {
                         TextField("例　ベビーカーなら東門が楽！", text: $message, axis: .vertical).lineLimit(3...8)
@@ -239,7 +239,7 @@ private struct PackingEditor: View {
                 Button("持ち物を追加", systemImage: "plus") { items.append(PackingItem(name: "")) }
                     .disabled(items.count >= 50)
             } footer: {
-                Text("左の絵から撮ったものを選べます。次も同じ持ち物には、この写真と呼び名を使います。")
+                Text("写真のボタンから、Obotokにある写真を選べます。次に同じ持ち物が出たときも、この写真と呼び名を使います。")
             }
         }
         .sheet(item: $choosing) { item in

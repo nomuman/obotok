@@ -19,7 +19,7 @@ struct ReminderControls: View {
             if let alarm = record.reminder {
                 scheduled(alarm)
             } else if let proposal {
-                heading(record.preparationTitle == nil ? "通知案" : "準備の通知案", status: "未予約")
+                heading(record.preparationTitle == nil ? "通知の候補" : "準備を知らせる日時", status: ReminderStatus.unbooked.rawValue)
                 time(proposal)
                 if denied {
                     notificationSettings
@@ -43,7 +43,7 @@ struct ReminderControls: View {
             secondaryActions(proposal: proposal)
             if let days = record.learnedLeadDays, let task = record.taskLabel {
                 let lead = days == 0 ? "当日" : "\(days)日前"
-                Button("「\(task)」の\(lead)の設定を忘れる") {
+                Button("次の「\(task)」に\(lead)の設定を使わない") {
                     Task { await store.forgetRule(for: record.id) }
                 }.frame(minHeight: 44).font(.seed(.subheadline))
             }
@@ -129,7 +129,7 @@ struct ReminderControls: View {
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             if let alarm = record.reminder {
-                Button(alarm <= .now ? "過ぎた通知を外す" : "通知を取り消す", role: .destructive) {
+                Button(alarm <= .now ? "過ぎた通知を削除" : "通知を取り消す", role: .destructive) {
                     Task { await store.setReminder(nil, for: record.id) }
                 }.foregroundStyle(Paper.danger).frame(minHeight: 44)
             } else if proposal != nil {

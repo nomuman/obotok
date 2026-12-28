@@ -66,22 +66,22 @@ private struct BackupSelection: View {
             Form {
                 Section {
                     if parts.contains(where: { $0.kind == .standard || $0.kind == .large }) {
-                        Text("範囲ごとに保存し、ファイル名と復元キーの組をファイルとは別の場所に保管してください。復元するとファイルごとに別の記録になります。")
+                        Text("範囲ごとにファイルを保存します。ファイル名と復元キーを一緒に控え、ファイルとは別の場所に保管してください。復元するとファイルごとに別の記録になります。")
                     } else {
-                        Text("この記録を暗号化して書き出せません。")
+                        Text("この記録には暗号化できるページがありません。")
                     }
                     if parts.contains(where: { $0.kind == .original || $0.kind == .unavailable }) {
-                        Text("暗号化できないページがあります。元の記録を削除せず、元画像をコピーした場合は保存先で開けるか確認してください。")
+                        Text("元の記録は削除しないでください。暗号化できないページの元画像をコピーしたら、保存先で開けるか確認してください。")
                     }
                 } footer: {
-                    Text("1ファイルは40ページ・合計40 MBまでです。16 MBを超える写真は1枚ずつ、41,943,040バイトまで暗号化できます。")
+                    Text("1ファイルにつき40ページ、合計40 MBまでです。16 MBを超える写真は1枚ずつ、41,943,040バイトまで暗号化できます。")
                 }
                 Section {
                     ForEach(parts) { part in
                         switch part.kind {
                         case .original:
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("\(part.title)は容量・画素数・形式の制限により暗号化できません。")
+                                Text("\(part.title)は画像の容量、画素数、形式のいずれかが原因で暗号化できません。")
                                 OriginalCopyButton(image: images[part.id], number: part.id + 1) { progress.invalidate($0) }
                             }
                         case .unavailable:
@@ -98,7 +98,7 @@ private struct BackupSelection: View {
                                             Text(verified ? "ファイルを確認済み" : "保存済み")
                                             Text(url.lastPathComponent).privacySensitive()
                                         case .replaced:
-                                            Text("保存先が重なりました。別の名前で保存し直してください。")
+                                            Text("ほかの範囲と保存先が同じです。別の名前で保存し直してください。")
                                         case nil:
                                             Text("暗号化して書き出す")
                                         }
@@ -109,7 +109,7 @@ private struct BackupSelection: View {
                     }
                 } footer: {
                     if !progress.entries.isEmpty {
-                        Text("保存と確認の表示は、この画面を閉じると消えます。同じ範囲を再度書き出すと新しい復元キーになります。")
+                        Text("保存や確認の状況はこの画面を閉じるまで表示します。同じ範囲でも書き出すたびに復元キーが変わります。")
                     }
                 }
             }
@@ -151,7 +151,7 @@ private struct OriginalCopyButton: View {
                 }
                 Button("キャンセル", role: .cancel) {}
             } message: {
-                Text("「ファイル」で選んだアプリ外の保存先に、画像をそのままコピーします。位置情報や撮影日時などが含まれる場合があります。復元キーでは保護されません。")
+                Text("「ファイル」で選んだ場所に元画像をコピーします。位置情報や撮影日時が含まれる場合があります。復元キーなしで開けます。")
             }
             .sheet(isPresented: $choosing) {
                 OriginalCopyPicker(image: image) { destination in
@@ -253,18 +253,18 @@ private struct BackupView: View {
                 savedFile = url
                 document = nil
                 onSave?(url, false)
-            case .failure: message = "保存先と空き容量を確認してください。"
+            case .failure: message = "ファイルを保存できませんでした。保存先と空き容量を確認してください。"
             }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in
             switch result {
-            case .failure: message = "ファイルを開けませんでした。"
+            case .failure: message = "ファイルを開けませんでした。もう一度ファイルを選んでください。"
             case .success(let url):
                 if source == nil {
                     document = nil
                     key = ""
                 }
-                perform {
+                perform(failure: "ファイルを読み込めません。保存先で開けるか確認してください。") {
                     let selected = try await SealedBackup.readFile(url)
                     if source == nil {
                         document = selected
@@ -287,20 +287,20 @@ private struct BackupView: View {
             if source.split {
                 Text("\(source.part.title)の元画像を1つのファイルにまとめます。")
             } else {
-                Text("この記録の元画像を全\(source.images.count)枚、1つのファイルにまとめます。")
+                Text("この記録の元画像\(source.images.count)枚を1つのファイルにまとめます。")
             }
             if source.part.kind == .large {
                 Text("16 MBを超える写真のため、新しい形式で1枚だけ保存します。復元先のObotokもこのバージョン以降に更新してください。")
             }
         } footer: {
-            Text("画像内の撮影情報も含みます。通知や別名は含みません。")
+            Text("撮影情報も書き出します。通知と呼び名は含まれません。")
         }
         if document != nil || savedFile != nil {
             Section {
                 if let savedFile {
                     Text("保存したファイル　\(savedFile.lastPathComponent)").font(.seed(.footnote)).privacySensitive()
                 } else if source.split {
-                    Text("保存時の候補名　\(exportName)").font(.seed(.footnote))
+                    Text("ファイル名の候補　\(exportName)").font(.seed(.footnote))
                 }
                 if reveal {
                     Text(key).font(.seed(.callout)).privacySensitive()
@@ -314,11 +314,11 @@ private struct BackupView: View {
                 }
                 Toggle("キーを別の場所に保管した", isOn: $secured)
             } footer: {
-                Text("コピーはこの端末で60秒間有効です。キーをなくすと復元できません。ファイルと分けて保管してください。")
+                Text("復元キーをなくすと写真を復元できません。ファイルとは別の場所に保管してください。コピーしたキーはこのiPhoneで60秒間だけ貼り付けられます。")
             }
             if savedFile != nil {
                 Section {
-                    Text("書き出しました。")
+                    Text("ファイルを保存しました。")
                     Button("保存したファイルを選んで確認") { message = nil; choosing = true }
                 } footer: {
                     Text("紙の原本が必要かは発行元に確認してください。")
@@ -328,7 +328,7 @@ private struct BackupView: View {
                     .disabled(!secured)
             }
         } else if !busy {
-            Button("もう一度試す") { prepare(source) }
+            Button("もう一度暗号化する") { prepare(source) }
             Section("元画像だけを保存する場合") {
                 ForEach(source.images.indices, id: \.self) { index in
                     OriginalCopyButton(image: source.images[index], number: source.part.id + index + 1, onCopy: onCopy)
@@ -347,18 +347,22 @@ private struct BackupView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .privacySensitive()
-                Button("中身を確認") { perform { try await verify(document) } }
+                Button("中身を確認") {
+                    perform(failure: "写真を取り出せません。ファイルと復元キーの組み合わせを確認してください。") {
+                        try await verify(document)
+                    }
+                }
                     .disabled(key.isEmpty)
             }
         } footer: {
-            Text("ファイルごとに対応する復元キーを使ってください。確認だけなら端末に追加されません。分けて書き出したファイルは1つずつ別の記録として復元します。")
+            Text("書き出したときの復元キーを入力してください。中身を確認するだけなら記録は増えません。保存するとファイルごとに別の記録ができます。")
         }
     }
 
     @ViewBuilder private var verification: some View {
         Section {
             if let preview {
-                Image(uiImage: preview).resizable().scaledToFit().accessibilityLabel("復元した写真")
+                Image(uiImage: preview).resizable().scaledToFit().accessibilityLabel("ファイル内の写真、\(pages.count)枚中\(index + 1)枚目")
             } else if message == nil {
                 ProgressView()
             }
@@ -373,7 +377,7 @@ private struct BackupView: View {
         } header: {
             Text("ファイルから開いた写真")
         } footer: {
-            Text("復元の確認は、紙の原本を処分できることを意味しません。")
+            Text("写真を開けても、紙の原本が必要な場合があります。処分する前に発行元に確認してください。")
         }
         .task(id: index) { await showPage() }
 
@@ -383,21 +387,21 @@ private struct BackupView: View {
             } else {
                 Section {
                     Button("新しい記録に全\(pages.count)枚を保存") {
-                        perform {
+                        perform(failure: "写真を保存できませんでした。iPhoneの空き容量を確認してください。") {
                             try await store.restore(pages)
                             restored = true
                         }
                     }
                     .disabled(preview == nil)
                 } footer: {
-                    Text("すでにある記録はそのままです。写真の文字をもう一度読み取ります。")
+                    Text("ほかの記録は上書きされません。保存した写真の文字はもう一度読み取ります。")
                 }
             }
         }
     }
 
     private func prepare(_ source: ExportRange) {
-        perform {
+        perform(failure: "暗号化できませんでした。元の写真が開けるか確認してください。") {
             let result = try await SealedBackup.create(from: source.images)
             key = result.recovery
             document = result.document
@@ -424,14 +428,14 @@ private struct BackupView: View {
         }
     }
 
-    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+    private func perform(failure: String, _ action: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         message = nil
         busy = true
         Task { @MainActor in
             defer { busy = false }
             do { try await action() } catch {
-                message = (error as? BackupIssue)?.localizedDescription ?? "読み書きできませんでした。ファイルと空き容量を確認してください。"
+                message = (error as? BackupIssue)?.localizedDescription ?? failure
             }
         }
     }

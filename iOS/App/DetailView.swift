@@ -94,8 +94,8 @@ struct DetailView: View {
             TextField("例　寝室の加湿器", text: $name)
             Button("保存") { store.setAlias(name, for: id) }
             Button("キャンセル", role: .cancel) {}
-        } message: { Text("自分の言葉で検索できます。空にすると元の表示に戻ります。") }
-        .confirmationDialog("全ページと通知を削除しますか？", isPresented: $deleting, titleVisibility: .visible) {
+        } message: { Text("ここで付けた呼び名でも探せます。空欄のまま保存すると、元の表示に戻ります。") }
+        .confirmationDialog("この記録を削除しますか？", isPresented: $deleting, titleVisibility: .visible) {
             Button("この端末から削除", role: .destructive) {
                 Task {
                     await store.delete(id)
@@ -103,7 +103,7 @@ struct DetailView: View {
                 }
             }
             Button("キャンセル", role: .cancel) {}
-        } message: { Text("元に戻せません。共有したコピーは残ります。") }
+        } message: { Text("この記録の全ページと通知が消えます。元に戻せません。相手が保存したコピーは残ります。") }
     }
 
     private func usesPhotoTitle(_ record: CaptureRecord, _ page: CapturePage) -> Bool {
@@ -126,7 +126,7 @@ struct DetailView: View {
                     if record.isCompleted {
                         PaperIcon(.pocketCheck, size: 21).iconMotion(.check, when: newMark == .check)
                     }
-                    Text(usesPhotoTitle(record, page) ? "原本" : record.title)
+                    Text(usesPhotoTitle(record, page) ? "呼び名を変更" : record.title)
                 }
                 .frame(minHeight: 44)
                 .transaction { $0.animation = nil }
@@ -350,7 +350,7 @@ struct DetailView: View {
                     if page.pending {
                         ProgressView("読み取り中")
                     } else if page.failed || page.text.isEmpty {
-                        Text(page.failed ? "文字を読み取れませんでした" : "文字は見つかりませんでした")
+                        Text(page.failed ? "写真は保存されています。" : "この写真に文字は見つかりませんでした。")
                         Button("もう一度読み取る") { Task { await store.retry(id) } }.frame(minHeight: 44)
                     } else {
                         Text(page.text).font(.seed(.body)).lineSpacing(4).textSelection(.enabled)
@@ -360,7 +360,7 @@ struct DetailView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             } label: {
-                Text(page.pending ? "読み取り中" : (page.failed ? "読み取りを再試行" : "読み取った文字"))
+                Text(page.pending ? "読み取り中" : (page.failed ? "文字を読み取れませんでした" : "読み取った文字"))
                     .font(.seed(.callout, weight: .semibold)).frame(minHeight: 44)
             }
         }.padding(.bottom, 14)
@@ -423,13 +423,13 @@ struct DetailView: View {
 
     @ViewBuilder private func sources(_ record: CaptureRecord) -> some View {
         if record.superseded == true {
-            Label("変更のお知らせがあります。元の期限と手動の通知を確認してください。", systemImage: "exclamationmark.triangle")
+            Label("変更のお知らせがあります。元の期限と自分で予約した通知を確認してください。", systemImage: "exclamationmark.triangle")
                 .font(.seed(.subheadline))
         } else if record.dates.count > 1 {
-            PaperLabel(title: "複数の日付を写真で確認してください", icon: .pocketCalendar, size: 24)
+            PaperLabel(title: "日付が複数あります。写真で確認してください。", icon: .pocketCalendar, size: 24)
                 .font(.seed(.subheadline))
         } else if let date = record.dates.first, !date.explicitYear || !date.confident {
-            PaperLabel(title: "日付を写真で確認してください", icon: .pocketCalendar, size: 24)
+            PaperLabel(title: "読み取った日付を写真と見比べてください。", icon: .pocketCalendar, size: 24)
                 .font(.seed(.subheadline))
         }
         ForEach(record.pages.filter { !$0.dates.isEmpty }) { source in
@@ -506,7 +506,7 @@ private struct ReminderEditor: View {
                     Section {
                         Toggle("次の「\(task)」にも使う", isOn: $remember)
                     } footer: {
-                        Text("次回は\(lead.days == 0 ? "当日" : "\(lead.days)日前")の\(time.formatted(.dateTime.hour().minute()))に提案します。自動通知が有効な場合は対象の写真に設定します。")
+                        Text("オンにすると、次回の通知候補は\(lead.days == 0 ? "当日" : "\(lead.days)日前")の\(PrintDate.time(time))です。自動通知の対象なら、この日時で予約します。")
                     }
                 }
             }

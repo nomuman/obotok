@@ -16,7 +16,7 @@ struct FamilyReceiver: View {
         ScrollView {
             VStack(alignment: .leading, spacing: editing ? 12 : 18) {
                 if let saved {
-                    PaperLabel(title: "一覧に保存しました", icon: .pocketCheck, size: 46)
+                    PaperLabel(title: "Obotokに保存しました", icon: .pocketCheck, size: 46)
                         .font(.seed(.title2, weight: .bold))
                     Button("保存した写真を見る") { open(.detail(saved)) }.buttonStyle(PaperButton())
                 } else if let received, let photo = UIImage(data: received) {
@@ -30,7 +30,7 @@ struct FamilyReceiver: View {
                     if busy {
                         ProgressView("保存中").frame(maxWidth: .infinity, minHeight: 58)
                     } else {
-                        Button("この端末に保存") { save(received) }.buttonStyle(PaperButton())
+                        Button("自分のObotokに保存") { save(received) }.buttonStyle(PaperButton())
                         Button("保存せずに戻る") { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)
                     }
                 } else {
@@ -52,17 +52,17 @@ struct FamilyReceiver: View {
         if !editing {
             HStack(spacing: 12) {
                 if !typeSize.isAccessibilitySize { PaperIcon(.pocketLetter, size: 48) }
-                Text("受け取りコード").font(.seed(.title2, weight: .bold)).marked(Paper.highlight)
+                Text("共有コード").font(.seed(.title2, weight: .bold)).marked(Paper.highlight)
             }
             .accessibilityAddTraits(.isHeader)
         }
-        Text("信頼できる相手から届いたコードを、作成から24時間以内に貼り付けてください。")
+        Text("信頼できる相手から届いたコードを貼り付けてください。作成から24時間有効です。")
             .font(.seed(.callout)).lineSpacing(3)
         let layout = typeSize >= .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            SecureField("受け取りコード", text: $input,
-                        prompt: Text("OB1 で始まるコード").foregroundStyle(Paper.soft))
+            SecureField("共有コード", text: $input,
+                        prompt: Text("OB1で始まるコード").foregroundStyle(Paper.soft))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .font(.seed(.callout))
                 .focused($editing).submitLabel(.done).onSubmit { editing = false }
@@ -123,7 +123,7 @@ struct FamilyReceiver: View {
                 saved = try await importPhoto(data)
                 received = nil
             } catch {
-                message = "保存できません。この端末の空き容量を確認してください。"
+                message = "写真を保存できませんでした。iPhoneの空き容量を確認してください。"
             }
         }
     }

@@ -380,10 +380,10 @@ struct NativeCamera<Accessory: View>: View {
                 if !Task.isCancelled { note = "" }
             }
         }
-        .alert("まだ保存できていません", isPresented: $retry) {
+        .alert("写真を保存できませんでした", isPresented: $retry) {
             Button("もう一度保存") { if let data = unsaved { save(data) } }
             Button("この写真を破棄", role: .destructive) { unsaved = nil; didFinish() }
-        } message: { Text("写真は一時的に保持しています。空き容量とロック解除を確認し、アプリを閉じる前に再試行してください。") }
+        } message: { Text("アプリを閉じると写真が消えることがあります。ロックを解除して空き容量を確認し、「もう一度保存」を押してください。") }
     }
 
     private var guides: some View {
@@ -429,12 +429,12 @@ struct NativeCamera<Accessory: View>: View {
     @ViewBuilder private var cameraIssue: some View {
         if engine.state == .denied {
             #if OBOTOK_APP
-            Text("カメラの使用が許可されていません")
+            Text("撮影するには「設定」でカメラの使用を許可してください。")
             Button("設定を開く") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
             #else
-            Text("ロックを解除して、設定でカメラを許可してください。")
+            Text("ロックを解除し、「設定」でObotokにカメラの使用を許可してください。")
             #endif
         } else {
             #if targetEnvironment(simulator) && OBOTOK_APP
@@ -443,7 +443,7 @@ struct NativeCamera<Accessory: View>: View {
             #else
             Text("カメラを使えません")
             Button { engine.setActive(live) } label: {
-                Text("再接続").frame(minHeight: 44).contentShape(Rectangle())
+                Text("カメラを開き直す").frame(minHeight: 44).contentShape(Rectangle())
             }.foregroundStyle(accent)
             #endif
         }
@@ -487,7 +487,7 @@ struct NativeCamera<Accessory: View>: View {
                 busy = false
                 endSaveWindow()
                 didFinish()
-                note = "撮れませんでした。もう一度撮ってください"
+                note = "撮影できませんでした。もう一度撮ってください。"
                 UIAccessibility.post(notification: .announcement, argument: note)
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 revision += 1

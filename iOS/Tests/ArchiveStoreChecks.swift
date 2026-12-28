@@ -252,10 +252,14 @@ final class ArchiveStoreChecks: XCTestCase {
         await store.finishEdits()
         try await waitForAlarms(store, ids: [id, timer.id, check.id])
         XCTAssertEqual(center.requests.count, 3)
+        let key = "obotok." + id.uuidString
+        XCTAssertEqual(center.requests[key]?.content.body, "予約した時刻です。写真を確認してください。")
+        XCTAssertEqual(center.requests[key + "." + timer.id.uuidString]?.content.body, "タイマーが終了しました。")
+        XCTAssertEqual(center.requests[key + "." + check.id.uuidString]?.content.body, "返事が届いたか確認する時間です。")
         for request in center.requests.values {
             XCTAssertEqual(request.content.userInfo["id"] as? String, id.uuidString)
             XCTAssertFalse(request.content.body.contains(timer.step))
-            let isMain = request.identifier == "obotok." + id.uuidString
+            let isMain = request.identifier == key
             XCTAssertEqual(request.content.userInfo["page"] as? String, isMain ? nil : page.id.uuidString)
         }
         let second = ArchiveStore(disk: ArchiveDisk(root: root), center: center)

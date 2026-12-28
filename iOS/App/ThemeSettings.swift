@@ -100,7 +100,7 @@ private struct ThemeSettings: View {
         .alert("アイコンを変更できませんでした", isPresented: $iconFailed) {
             Button("閉じる", role: .cancel) {}
         } message: {
-            Text("アプリ内のテーマは保存しました。時間をおいて、もう一度お試しください。")
+            Text("アプリ内のテーマは保存しました。しばらく待ってから「アイコンを変更」を押してください。")
         }
     }
 

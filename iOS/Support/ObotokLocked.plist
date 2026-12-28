@@ -25,7 +25,7 @@
 		<string>LINESeedJP-Regular.ttf</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>書類や持ち物を撮影し、写真アプリとは別にObotokに保存します。</string>
+	<string>おたよりや持ち物を撮るためにカメラを使います。撮った写真はObotokに保存し、「写真」アプリには追加しません。</string>
 	<key>EXAppExtensionAttributes</key>
 	<dict>
 		<key>EXExtensionPointIdentifier</key>

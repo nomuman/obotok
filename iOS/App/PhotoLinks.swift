@@ -20,7 +20,7 @@ struct PhotoChoices: View {
                 Section("撮ったもの") { photos(other) }
             }
             if suggested.isEmpty && other.isEmpty {
-                ContentUnavailableView("選べる写真がありません", systemImage: "photo.on.rectangle")
+                ContentUnavailableView(query.isEmpty ? "選べる写真がありません" : "見つかりませんでした", systemImage: "photo.on.rectangle")
             }
         }
         .searchable(text: $query, prompt: "呼び名や文字で探す")
@@ -79,12 +79,12 @@ struct PhotoLinkView: View {
                     }
                 }
             }
-            if linkedID != nil && linked == nil { ToolText(text: "選んだ写真が見つかりません。選び直せます。") }
+            if linkedID != nil && linked == nil { ToolText(text: "選んだ写真が見つかりません。別の写真を選んでください。") }
             Button(seating ? "座席表で見る" : (linked == nil ? "別紙を確かめる" : "別紙を見る"),
                    systemImage: seating ? "mappin" : "map", action: open)
                 .buttonStyle(PaperButton())
             if linkedID != nil {
-                Button("関連付けを取り消す", systemImage: "link") {
+                Button(seating ? "座席表を外す" : "別紙を外す", systemImage: "link") {
                     store.updateTools(page) { tools in
                         if seating { tools.seat = nil } else { tools.reference = nil }
                     }
@@ -191,8 +191,8 @@ struct PhotoLinkEditor: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper.desk)
             if seating {
-                ToolText(text: suggested ? "丸は読み取り候補です。正しい席をタップして調整できます。" :
-                            "拡大して席をタップすると、そこに丸を付けられます。")
+                ToolText(text: suggested ? "座席番号をもとに丸を付けました。位置が違う場合は正しい席をタップしてください。" :
+                            "座席表を拡大し、自分の席をタップすると丸が付きます。")
             } else {
                 ToolText(text: photo.id == linkedID ? "選んだ別紙" : "別紙の候補")
                 Text(photo.text.split(whereSeparator: \.isNewline).first.map(String.init)
@@ -216,7 +216,7 @@ struct PhotoLinkEditor: View {
             }.buttonStyle(PaperButton())
             .disabled(seating && !(1...32).contains(ArchiveText.compact(code).count))
             if !seating, linkedID != photo.id {
-                Button("この紙ではない") {
+                Button("候補から外す") {
                     rejected.insert(photo.id)
                     store.updateTools(page) { $0.rejected = rejected }
                     selection = nil
@@ -283,7 +283,7 @@ struct ReturnRouteView: View {
                      ?? (page.id == first.id ? "最初に撮った場所" : "この目印まで進む"))
                     .font(.seed(.title3, weight: .bold)).lineLimit(3)
                 HStack {
-                    Button("ひとつ前") {
+                    Button("前の目印") {
                         step(from: position, by: -1, first: first)
                     }.buttonStyle(PaperButton(outlined: true)).disabled(position == 0)
                     Button(page.id == first.id ? "着いた" : "次の目印") {
@@ -294,7 +294,7 @@ struct ReturnRouteView: View {
                 }
             } else {
                 Label("帰り道をたどる", systemImage: "arrow.uturn.backward").font(.seed(.headline, weight: .bold))
-                ToolText(text: "行きに撮った目印を、最後の写真から順に見返します。")
+                ToolText(text: "行きに目印を撮っておくと、帰りに最後の写真から順にたどれます。")
                 if record.pages.count > 1 {
                     Button(route == nil ? "最後の目印からたどる" : "続きからたどる") {
                         move(to: record.pages.first(where: { $0.id == route?.page }) ?? last, first: first)

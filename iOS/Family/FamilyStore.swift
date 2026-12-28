@@ -8,14 +8,14 @@ enum FamilyIssue: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .image: return "写真を読み込めません。別の写真をお試しください。"
-        case .invalid: return "コードを確認してください。先頭の OB1 から最後までコピーします。"
-        case .unavailable: return "写真が見つかりません。作成直後は1分ほど待ってください。24時間を過ぎた場合は新しいコードが必要です。"
-        case .busy: return "いまは写真を確認できません。時間をおいて、もう一度お試しください。"
+        case .image: return "写真を開けませんでした。もう一度読み込んでください。"
+        case .invalid: return "共有コードを読み取れません。先頭の「OB1」から最後までコピーして貼り付けてください。"
+        case .unavailable: return "写真が見つかりません。コードを作った直後なら、1分ほど待ってからもう一度確認してください。作成から24時間を過ぎた場合は新しいコードが必要です。"
+        case .busy: return "今は写真を確認できません。しばらく待ってから、もう一度確認してください。"
         case .unconfirmed: return "送信結果を確認できませんでした。暗号化した写真が最長24時間残る場合があります。"
         case .clock: return "送信できません。iPhoneの日付と時刻を確認して、もう一度お試しください。"
-        case .expired: return "作成から24時間が経ちました。新しいコードを作ってください。"
-        case .network: return "通信できません。接続を確認してもう一度お試しください。"
+        case .expired: return "共有コードの有効期限が切れました。新しいコードを作ってください。"
+        case .network: return "通信できません。インターネット接続を確認してください。"
         }
     }
 }

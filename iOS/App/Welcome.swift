@@ -31,19 +31,19 @@ struct Welcome: View {
                     }
                     Group {
                         if scrollActions {
-                            Text("撮っておけば、あとで探せる。")
+                            Text("おたよりを撮って「遠足」で探す")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             VStack(spacing: -4) {
-                                Text("撮っておけば、")
-                                Text("あとで探せる。").marked(height: 12, offset: -3)
+                                Text("おたよりを撮って")
+                                Text("「遠足」で探す").marked(height: 12, offset: -3)
                             }
                         }
                     }
                     .font(.seed(scrollActions ? .title2 : .largeTitle, weight: .bold))
                     .foregroundStyle(Paper.chalk)
                     .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                    Text(scrollActions ? "写真の文字で検索。通知は自分で予約できます。" : "おたよりの言葉も、家電の型番も。\n通知は必要なときだけ予約できます。")
+                    Text("家電のラベルは型番の一部で探せます。\n提出期限に合わせて通知を予約できます。")
                         .font(.seed(.callout)).lineSpacing(3)
                         .foregroundStyle(Paper.onDesk)
                         .multilineTextAlignment(scrollActions ? .leading : .center)
@@ -52,9 +52,9 @@ struct Welcome: View {
                 }
                 .padding(.horizontal, 24).padding(.bottom, compact ? 16 : 28)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("アプリを削除すると、記録も消えます。")
+                    Text("アプリを削除すると記録も消えます")
                         .font(.seed(.subheadline, weight: .bold))
-                    Text("保存と文字の読み取りはこのiPhone内で行います。記録は「写真」や端末のバックアップには入りません。大切な記録は暗号化して書き出してください。")
+                    Text("写真はこのiPhoneに保存し、文字も端末内で読み取ります。記録は「写真」アプリやiPhoneのバックアップには入りません。大切な記録は暗号化して書き出してください。")
                         .font(.seed(.footnote)).lineSpacing(3).foregroundStyle(Paper.soft)
                     Link(destination: ObotokPages.privacy) {
                         Text("プライバシーポリシー").underline().font(.seed(.footnote)).frame(minHeight: 44)

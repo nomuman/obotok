@@ -304,15 +304,13 @@ struct HomeView: View {
             imports = []
             let target = importTarget
             importTarget = nil
-            importProgress = "写真を取り込んでいます"
+            importProgress = "写真を取り込み中"
             importTask = Task { await ingest(batch, target: target) }
         }
         .onChange(of: store.errorMessage) { _, message in
             if let message, sheet == nil { error = message; store.errorMessage = nil }
         }
-        .alert("確認してください", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("閉じる") { error = nil }
-        } message: { Text(error ?? "") }
+        .noticeAlert($error)
         .onChange(of: albums.sending) { _, sending in
             if !sending { toast = UUID() }
         }
@@ -475,7 +473,7 @@ struct HomeView: View {
                     }
                     Text("一覧")
                 }.frame(width: 72, height: 78).contentShape(Rectangle())
-            }.accessibilityLabel("撮ったもの").accessibilityIdentifier("archive")
+            }.accessibilityLabel("撮ったものの一覧").accessibilityIdentifier("archive")
             Spacer()
             Button { show(.search) } label: {
                 VStack(spacing: 6) {
@@ -597,7 +595,7 @@ struct HomeView: View {
         if Task.isCancelled {
             error = "取り込みを止めました。\(batch.count)枚のうち\(saved)枚を保存しました。"
         } else if !failed.isEmpty {
-            error = "\(failed.joined(separator: "、"))枚目を取り込めませんでした。保存済みは\(saved)枚です。元の写真は残っています。"
+            error = "\(failed.joined(separator: "、"))枚目を取り込めませんでした。\(batch.count)枚のうち\(saved)枚を保存しました。元の写真は残っています。"
         } else {
             sound.play(.saved)
             guard deferredEntry == nil else { return }
@@ -619,11 +617,11 @@ struct HomeView: View {
                     let data = try await Task.detached { try entry.read() }.value
                     _ = try await store.capture(data, sourceID: entry.id, capturedAt: entry.capturedAt)
                     try await Task.detached { try entry.remove() }.value
-                } catch { self.error = "取り込めなかった写真は次に開いたときに再試行します。" }
+                } catch { self.error = "ほかのアプリからの取り込みが終わっていません。次にObotokを開くと、残りの写真をもう一度取り込みます。" }
             }
         } catch {
             #if !targetEnvironment(simulator)
-            self.error = "共有シートの受信箱を開けません。"
+            self.error = "ほかのアプリから受け取った写真を開けません。Obotokを開き直してください。"
             #endif
         }
     }

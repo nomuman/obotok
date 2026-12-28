@@ -139,11 +139,12 @@ final class ReminderProbe: XCTestCase {
         receive.tap()
         let input = app.secureTextFields.firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 15))
+        XCTAssertEqual(input.label, "共有コード")
         input.tap()
         input.typeText("123")
         let preview = app.buttons["写真を確認する"]
         preview.tap()
-        let error = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "先頭の OB1")).firstMatch
+        let error = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "先頭の「OB1」から最後までコピーして貼り付けてください")).firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 10))
         app.buttons["コードを消す"].tap()
         XCTAssertTrue(error.waitForNonExistence(timeout: 5))
@@ -288,7 +289,7 @@ final class ReminderProbe: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 30), "The test reminder was never scheduled")
         XCUIDevice.shared.press(.home)
         let banner = system.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "撮っておいたものを確認する時間です")
+            NSPredicate(format: "label CONTAINS %@", "予約した時刻です。写真を確認してください")
         ).firstMatch
         if !banner.waitForExistence(timeout: 100) {
             let start = system.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.012))

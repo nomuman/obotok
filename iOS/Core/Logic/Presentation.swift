@@ -65,11 +65,11 @@ enum ReminderStatus: String {
     case checking = "予約を確認中"
     case scheduled = "予約済み"
     case unconfirmed = "予約未確認"
-    case elapsed = "通知時刻を経過"
+    case elapsed = "通知時刻を過ぎました"
 
     var summary: String {
         switch self {
-        case .unbooked: return "通知案・未予約"
+        case .unbooked: return "通知の候補・未予約"
         case .scheduled: return "通知を予約済み"
         default: return rawValue
         }
@@ -136,7 +136,7 @@ extension CaptureRecord {
         if needsBack { return "裏面を確認" }
         if isCompleted { return "完了" }
         if isProcessing { return "読み取り中" }
-        if dates.count > 1 { return "日付\(dates.count)件・写真で確認" }
+        if dates.count > 1 { return "日付が\(dates.count)件あります。写真で確認してください。" }
         if widgetDeadline == nil && deadlineReference != nil { return "日付は写真で確認" }
         return nil
     }

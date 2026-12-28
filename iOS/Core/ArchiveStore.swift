@@ -9,9 +9,9 @@ enum ReminderIssue {
     var message: String {
         switch self {
         case .notAllowed: return ArchiveError.permissions.localizedDescription
-        case .unconfirmed: return "一部の通知を予約できませんでした。記録を開いてもう一度予約してください。"
+        case .unconfirmed: return "予約を確認できない通知があります。Obotokを開き直して、予約状況を確認してください。"
         case .limit(0): return ArchiveError.full.localizedDescription
-        case .limit(let count): return "次の通知を近い順に\(count)件まで予約します。残りはアプリを開くと順に予約します。"
+        case .limit(let count): return "通知は日時が近い順に\(count)件まで予約します。次にObotokを開いたとき、空きがあれば残りを順に予約します。"
         }
     }
 }
@@ -162,7 +162,7 @@ final class ArchiveStore: ObservableObject {
         guard let record = record(page.recordID),
               let current = record.pages.first(where: { $0.id == page.id }) else { return }
         if notify && record.isCompleted {
-            errorMessage = "通知を使うには、記録の完了を取り消してください。"
+            errorMessage = "完了した記録には通知を設定できません。「未完了に戻す」を押してください。"
             return
         }
         var tools = current.tools ?? PhotoTools()
@@ -258,7 +258,7 @@ final class ArchiveStore: ObservableObject {
             } catch {
                 pending.removeFirst()
                 publishRecords()
-                errorMessage = "変更を保存できませんでした。空き容量とロック解除を確認して、もう一度お試しください。"
+                errorMessage = "変更を保存できませんでした。iPhoneのロックを解除し、空き容量を確認してからもう一度お試しください。"
             }
         }
     }
@@ -323,7 +323,7 @@ final class ArchiveStore: ObservableObject {
                 // The actor rechecks membership: deleting a record during OCR cannot revive it.
                 apply(try await disk.finish(page, reading: result))
             } catch {
-                errorMessage = "写真は保存済みです。読み取り結果を保存できませんでした。"
+                errorMessage = "読み取った文字を保存できませんでした。写真は保存済みです。次にObotokを開くと、もう一度読み取ります。"
                 return // retry after the next foreground activation, never spin on a full disk
             }
         }
@@ -410,13 +410,13 @@ private final class LocalAlarms {
                 desired[key] = Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.up))
                 routes[key] = Destination(record: record.id, page: page, message: message)
             }
-            schedule(record.reminder, "撮っておいたものを確認する時間です。")
+            schedule(record.reminder, "予約した時刻です。写真を確認してください。")
             for page in record.pages where page.tools != nil {
                 if let timer = page.tools?.timer {
                     schedule(timer.end, "タイマーが終了しました。", page: page.id, event: timer.id)
                 }
                 if let reply = page.tools?.reply, reply.answer == .waiting {
-                    schedule(reply.due, "返事が届いたか確認しましょう。", page: page.id, event: reply.id)
+                    schedule(reply.due, "返事が届いたか確認する時間です。", page: page.id, event: reply.id)
                 }
             }
         }

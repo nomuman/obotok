@@ -12,7 +12,7 @@ final class PlusStore: ObservableObject {
     private var entitlementRevision = 0
     private var checkingRestore = false
     private static let pendingMessage = "購入は承認待ちです。承認されるとPlusが使えます。"
-    private static let uncertainMessage = "購入状況を確認できません。もう一度購入する前に「購入を復元」で確認してください。"
+    private static let uncertainMessage = "購入が完了したか確認できません。再購入する前に「購入を復元」を押してください。"
 
     func observe() async {
         let updates = StoreKit.Transaction.updates
@@ -45,8 +45,8 @@ final class PlusStore: ObservableObject {
             if active {
                 message = nil
             } else if restoring {
-                message = verificationFailed ? "購入の検証ができません。通信環境を確認して、もう一度購入を復元してください。"
-                    : "このApple Accountの購入が見つかりませんでした。"
+                message = verificationFailed ? "購入を確認できませんでした。インターネット接続を確認し、もう一度「購入を復元」を押してください。"
+                    : "このApple Accountで使えるPlusが見つかりません。購入時と同じアカウントで「購入を復元」を押してください。"
             }
         }
     }
@@ -57,7 +57,7 @@ final class PlusStore: ObservableObject {
         message = nil
         defer { busy = false }
         product = try? await Product.products(for: [Self.productID]).first
-        if product == nil { message = "価格を取得できません。通信環境を確認して再度お試しください。" }
+        if product == nil { message = "価格を取得できません。インターネット接続を確認し、「価格を再読み込み」を押してください。" }
     }
 
     func purchase(using checkout: (Product) async throws -> Product.PurchaseResult = { try await $0.purchase() }) async {
@@ -76,12 +76,12 @@ final class PlusStore: ObservableObject {
             return
         } catch StoreKitError.unknown {
             message = Self.uncertainMessage
-        } catch { message = "購入を完了できませんでした。時間をおいてお試しください。" }
+        } catch { message = "購入を完了できませんでした。しばらく待ってからもう一度お試しください。" }
     }
 
     private func accept(_ result: VerificationResult<StoreKit.Transaction>) async {
         guard case .verified(let transaction) = result else {
-            message = "購入の検証ができません。購入を復元してください。"
+            message = "購入を確認できませんでした。「購入を復元」を押してください。"
             return
         }
         guard transaction.productID == Self.productID else { return }
@@ -101,7 +101,7 @@ final class PlusStore: ObservableObject {
             await refresh(restoring: true)
         } catch StoreKitError.userCancelled {
             return
-        } catch { message = "復元できませんでした。Apple Accountと通信環境を確認してください。" }
+        } catch { message = "Plusの購入を復元できませんでした。Apple Accountとインターネット接続を確認してください。" }
     }
 }
 
@@ -118,18 +118,18 @@ struct PlusView: View {
             VStack(alignment: .leading, spacing: 22) {
                 PaperLabel(title: "Obotok Plus", icon: .pocketPlus, size: 36)
                     .font(.seed(.headline, weight: .bold)).foregroundStyle(Paper.soft)
-                Text("ひとつの記録を、\nひとつのファイルに。")
+                Text("PDFかテキストで\n保存する")
                     .font(.seed(.largeTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 16) {
-                    benefit(.pocketBook, "写真をまとめてPDFに", "表も裏も、追加した順に1ページずつ。提出や印刷に使えます。")
+                    benefit(.pocketBook, "写真を1つのPDFに", "写真1枚が1ページになります。追加した順に並ぶので、両面の書類もまとめて印刷できます。")
                     Divider()
-                    benefit(.pocketText, "読んだ文字をテキストに", "全ページの読み取り結果をまとめて保存。メモや他のアプリで使えます。")
+                    benefit(.pocketText, "読み取った文字を保存", "全ページの文字を1つのテキストファイルにまとめます。メモなどのアプリで開けます。")
                 }
                 .padding(20).background(Paper.sheet, in: RoundedRectangle(cornerRadius: 17))
                 if plus.unlocked {
                     Label("購入済み", systemImage: "checkmark.circle.fill").font(.seed(.headline))
                     if let record {
-                        Text("全\(record.pages.count)ページが対象です。出力したファイルは暗号化されません。文字は原本と照合してください。")
+                        Text("全\(record.pages.count)ページを書き出します。ファイルは暗号化されません。読み取った文字は原本と見比べてください。")
                         Button("PDFを保存") { prepare(record, type: .pdf) }.buttonStyle(PaperButton())
                         Button("テキストを保存") { prepare(record, type: .plainText) }
                             .buttonStyle(PaperButton(outlined: true))
@@ -191,7 +191,7 @@ struct PlusView: View {
                 guard plus.unlocked else { return }
                 file = document
                 exporting = true
-            } catch { notice = "全ページを書き出せませんでした。写真を確認してください。" }
+            } catch { notice = "ファイルを作れませんでした。すべてのページの写真が開けるか確認してください。" }
         }
     }
 }

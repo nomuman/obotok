@@ -27,13 +27,13 @@ struct PagePlanView: View {
                             if let schedule = plan.schedule(from: context.date) {
                                 controls(plan, schedule: schedule)
                             } else {
-                                ToolText(text: "期限を過ぎています。日付を見直してください。")
+                                ToolText(text: "期限を過ぎました。続ける場合は新しい期限を選んでください。")
                             }
                         }
                     }
                 }
             }
-            Button(plan == nil ? "ページ数と期限を決める" : "進み具合・期限を変更", systemImage: "square.and.pencil") {
+            Button(plan == nil ? "ページ数と期限を決める" : "ページ数や期限を変更", systemImage: "square.and.pencil") {
                 done = String(plan?.done ?? 0)
                 total = plan.map { String($0.total) } ?? ""
                 deadline = plan?.deadline ?? page.dates.last?.date ?? Date()
@@ -61,7 +61,15 @@ struct PagePlanView: View {
                 }
                 if let schedule {
                     Text("残り\(value.remaining)ページ・今日を含めて\(schedule.days)日")
-                } else { Text("ページ数と今日以降の期限を確認してください。").foregroundStyle(Paper.danger) }
+                } else if total.isEmpty {
+                    Text("全部のページ数を入力すると、1日分の目安がわかります。")
+                } else if !(1...99_999).contains(target) {
+                    Text("全部のページ数は1〜99,999の数字で入力してください。").foregroundStyle(Paper.danger)
+                } else if !(0...target).contains(current) {
+                    Text("終わったページ数は0〜\(target)の数字で入力してください。").foregroundStyle(Paper.danger)
+                } else {
+                    Text("期限は今日以降の日付にしてください。").foregroundStyle(Paper.danger)
+                }
             }
         }
     }
@@ -86,7 +94,7 @@ struct PagePlanView: View {
                 Text("ページ／日").font(.seed(.subheadline))
             }
         }
-        ToolText(text: "今日からの配分例（ページ数）")
+        ToolText(text: "今日から1日ごとに進めるページ数")
         ScrollView(.horizontal) {
             LazyHStack(spacing: 5) {
                 ForEach(0..<schedule.days, id: \.self) { day in

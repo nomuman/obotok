@@ -25,7 +25,7 @@ enum LockedIntake {
                     try await manager.invalidateSessionContent(at: directory)
                 } catch {
                     guard !Task.isCancelled else { return }
-                    onFailure("ロック画面からの取り込みが終わっていません。次に開いたときに再試行します。")
+                    onFailure("ロック画面で撮った写真の取り込みが終わっていません。次にObotokを開くと、取り込みを再開します。")
                 }
             }
         }

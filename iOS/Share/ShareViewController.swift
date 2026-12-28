@@ -19,7 +19,7 @@ final class ShareViewController: UIViewController {
         message.adjustsFontForContentSizeCategory = true
         message.numberOfLines = 0
         message.textAlignment = .center
-        message.text = "Obotok に保存中"
+        message.text = "Obotokに保存中"
         done.setTitle("閉じる", for: .normal)
         done.titleLabel?.font = message.font
         done.addTarget(self, action: #selector(finish), for: .touchUpInside)
@@ -48,7 +48,7 @@ final class ShareViewController: UIViewController {
             $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
         }
         guard (1...10).contains(images.count) else {
-            showError("一度に画像を1〜10枚選んでください。")
+            showError("写真を1〜10枚選んでください。")
             return
         }
 
@@ -65,9 +65,9 @@ final class ShareViewController: UIViewController {
             if failed.isEmpty {
                 finish()
             } else if failed.count == images.count {
-                showError("保存できませんでした。画像の形式と空き容量を確認してください。")
+                showError("写真を保存できませんでした。写真の形式とサイズ、iPhoneの空き容量を確認してください。")
             } else {
-                showError("\(failed.joined(separator: "、"))枚目を保存できませんでした。ほかの画像は保存しました。")
+                showError("\(failed.joined(separator: "、"))枚目を保存できませんでした。ほかの写真は保存しました。")
             }
         }
     }

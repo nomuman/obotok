@@ -83,25 +83,25 @@ struct FamilyView: View {
 
     @ViewBuilder private var sender: some View {
         if let receipt {
-            PaperLabel(title: "コードを作成しました", icon: .pocketCheck)
+            PaperLabel(title: "共有コードを作成しました", icon: .pocketCheck)
                 .font(.seed(.headline))
-            Text("相手は「共有」から「コードで写真を受け取る」を開きます。作成から24時間は、コードを知る人なら誰でも受け取れます。")
+            Text("作成から24時間は、コードを知っている人なら誰でも写真を受け取れます。受け取る人は「共有」→「コードで写真を受け取る」にコードを貼り付けます。")
                 .font(.seed(.callout)).lineSpacing(3)
-            Text("有効期限の目安は\(receipt.expires.formatted(date: .abbreviated, time: .shortened))です。画面を閉じると、このコードは再表示できません。")
+            Text("有効期限の目安　\(receipt.expires.formatted(date: .abbreviated, time: .shortened))\nこの画面を閉じると、コードはもう表示できません。")
                 .font(.seed(.footnote))
             ShareLink(item: receipt.code.value) {
-                PaperLabel(title: "受け取りコードを送る", icon: .pocketSend)
+                PaperLabel(title: "共有コードを送る", icon: .pocketSend)
             }.buttonStyle(PaperButton())
         } else {
             if let pendingID {
-                Text("暗号化した写真が最長24時間残る場合があります。再送せずに結果を確認できます。アプリを終了すると、確認できなくなります。")
+                Text("写真を送り直す前に、送信結果を確認してください。アプリを終了すると確認できません。暗号化した写真は最長24時間残る場合があります。")
                     .font(.seed(.callout)).lineSpacing(3)
                 Button { submit(checking: pendingID) } label: {
                     PaperLabel(title: "送信結果を確認", icon: .pocketSearch)
                 }.buttonStyle(PaperButton())
                     .disabled(prepared?.id != selection.id)
             } else {
-                Text("写真は暗号化して24時間預けます。コードを知る人は誰でも受け取れるため、信頼できる相手にだけ送ってください。")
+                Text("コードを知っている人なら誰でもこの写真を受け取れます。コードは信頼できる相手にだけ送ってください。")
                     .font(.seed(.callout)).lineSpacing(3)
             }
             Button {
@@ -115,16 +115,16 @@ struct FamilyView: View {
                 .confirmationDialog(replacingID == nil ? "この1枚を共有しますか？" : "同じ写真をもう一度送りますか？",
                                     isPresented: $confirm, titleVisibility: .visible) {
                     if replacingID != nil {
-                        Button("重複の可能性に同意して再送信", role: .destructive) { submit() }
+                        Button("同意してもう一度送る", role: .destructive) { submit() }
                     } else {
                         Button("同意してコードを作る") { submit() }
                     }
                     Button("キャンセル", role: .cancel) {}
                 } message: {
                     if replacingID != nil {
-                        Text("前の送信が成功していると、暗号化した写真がCloudflareに重複して保存されます。各送信から24時間は取り消せません。相手が保存したコピーは残ります。")
+                        Text("前の送信が成功していた場合、暗号化した写真がCloudflareに二重に保存されます。それぞれ送信から24時間は取り消せません。相手が保存したコピーは残ります。")
                     } else {
-                        Text("暗号化した写真をCloudflareに送信します。24時間後に自動で失効します。途中での取り消しはできません。相手が保存したコピーは残ります。")
+                        Text("写真を暗号化してCloudflareに送ります。共有コードは24時間後に失効し、途中で取り消せません。相手が保存したコピーは残ります。")
                     }
                 }
             Link("共有とプライバシー", destination: ObotokPages.privacy)
@@ -134,7 +134,7 @@ struct FamilyView: View {
 
     @ViewBuilder private var sharingOptions: some View {
         if working {
-            ProgressView(activity ?? "共有の処理中")
+            ProgressView(activity ?? "写真を共有中")
                 .frame(maxWidth: .infinity, minHeight: 58)
                 .accessibilityAddTraits(.updatesFrequently)
         } else {
@@ -205,9 +205,9 @@ struct FamilyView: View {
                     receipt = try await uploads.send(prepared.image.data, page: selection.id, replacing: previous)
                 }
             } catch FamilyIssue.busy where id == nil {
-                operationFailure = "一時的に共有できません。時間をおいて試すか、ほかのアプリで送ってください。"
+                operationFailure = "今は共有コードを作れません。しばらく待つか、ほかのアプリで写真を送ってください。"
             } catch FamilyIssue.unconfirmed {
-                operationFailure = "コードを取得できませんでした。"
+                operationFailure = "共有コードを取得できませんでした。"
             } catch {
                 operationFailure = (error as? FamilyIssue ?? .network).localizedDescription
             }
@@ -240,7 +240,7 @@ struct FamilyView: View {
                         } else if previewFailed {
                             VStack(spacing: 12) {
                                 Text(FamilyIssue.image.localizedDescription)
-                                Button("写真を読み直す") { retryID = UUID() }.frame(minHeight: 44)
+                                Button("写真を再読み込み") { retryID = UUID() }.frame(minHeight: 44)
                             }
                         } else {
                             ProgressView("写真を確認中").frame(minHeight: 195)

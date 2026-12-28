@@ -6,11 +6,11 @@ enum ArchiveError: LocalizedError {
         switch self {
         case .unsupportedImage: return "写真を開けませんでした。もう一度撮るか、別の画像を選んでください。"
         case .missing: return "元の記録が見つかりません。"
-        case .notReady: return "記録をまだ開けません。ロックを解除して、もう一度お試しください。"
-        case .invalidLead: return "次回にも使えるのは、日付が一つで、その当日から30日前までの時刻です。"
-        case .past: return "これからの時刻を選んでください。"
+        case .notReady: return "記録を開けません。iPhoneのロックを解除し、Obotokを開き直してください。"
+        case .invalidLead: return "次回の通知に使うには、日付が1つだけの記録で、期限の30日前から当日までの日時を選んでください。"
+        case .past: return "通知する日時は今より後にしてください。"
         case .permissions: return "通知がオフです。iPhoneの「設定」でObotokの通知を許可してください。"
-        case .full: return "予約できる通知がいっぱいです。不要な通知を解除してください。"
+        case .full: return "これ以上通知を予約できません。不要な通知を取り消してください。"
         }
     }
 }

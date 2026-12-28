@@ -112,21 +112,21 @@ struct ArchiveSearch: View {
         let short = typing && typeSize.isAccessibilitySize
         if store.records.isEmpty {
             ArchivePrompt(image: .firstPhoto, title: "まだ写真がありません",
-                          message: "写真に写った言葉や型番で探せます。",
+                          message: "おたよりを撮ると、紙に書かれた言葉で探せます。",
                           button: "最初の1枚を撮る",
                           icon: PaperIcon(.pocketCamera, size: 26), compact: typing, action: capture)
         } else if filtering {
-            ArchivePrompt(image: .findPaper, title: short ? "一致する写真なし" : "条件に合う写真はありません",
-                          message: query.isEmpty ? "種類やピン留めなどの絞り込みを外せます。" : "同じ言葉で、絞り込みを外して探せます。",
-                          button: "すべての写真から探す",
+            ArchivePrompt(image: .findPaper, title: short ? "一致する写真なし" : "条件に合う写真がありません",
+                          message: query.isEmpty ? "絞り込みを解除すると、すべての写真が表示されます。" : "絞り込みを解除しても、入力した言葉は残ります。",
+                          button: "絞り込みを解除",
                           icon: Image(systemName: "line.3.horizontal.decrease.circle"),
-                          compact: typing, shortButton: "条件を外す") {
+                          compact: typing, shortButton: "絞り込み解除") {
                 category = nil
                 shelf = .all
             }
         } else {
             ArchivePrompt(image: .findPaper, title: short ? "見つかりません" : "見つかりませんでした",
-                          message: "短い言葉や型番の一部で試してください。",
+                          message: "短い言葉か、型番の一部を入力してください。",
                           button: "検索をやり直す",
                           icon: PaperIcon(.pocketRetry, size: 25), compact: typing,
                           shortButton: "検索し直す", action: resetQuery)

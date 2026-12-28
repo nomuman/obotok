@@ -30,7 +30,7 @@
 	<key>ObotokGroup</key>
 	<string>group.$(OBOTOK_ID)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>書類や持ち物を撮影し、写真アプリとは別にObotokに保存します。</string>
+	<string>おたよりや持ち物を撮るためにカメラを使います。撮った写真はObotokに保存し、「写真」アプリには追加しません。</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

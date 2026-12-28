@@ -70,12 +70,12 @@ struct PhotoToolPicker: View {
         NavigationStack {
             List {
                 if !choices.isEmpty {
-                    Section("この写真で使えるもの") { rows(choices) }
+                    Section("この写真に合う操作") { rows(choices) }
                 }
                 Section { rows(PhotoTool.allCases.filter { !choices.contains($0) }) }
                 Section {
-                    Button("写真に合わせて表示", systemImage: "wand.and.stars") { select(nil) }
-                    Button("この写真では非表示", systemImage: "eye.slash") { select(nil, hidden: true) }
+                    Button("表示する操作を自動で選ぶ", systemImage: "wand.and.stars") { select(nil) }
+                    Button("この写真では候補を隠す", systemImage: "eye.slash") { select(nil, hidden: true) }
                 }
             }
             .navigationTitle("写真からできること")
@@ -206,7 +206,7 @@ struct PhotoActionBadge: View {
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel(tool == .timer ? "写真の\(title)でタイマーを開始" : title)
+                .accessibilityLabel(tool == .timer ? "\(title)のタイマーを開始" : title)
                 .position(x: min(max(74, x), size.width - 74), y: min(max(22, y), size.height - 22))
             }
         }

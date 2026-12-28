@@ -47,7 +47,7 @@ private struct CaptureWidget: Widget {
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
         .configurationDisplayName("撮る・探す")
-        .description("カメラを開きます。横長のホーム画面用には検索・期限・共有もあります。")
+        .description("カメラを開きます。ホーム画面の中サイズでは、検索や期限、共有も開けます。")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryInline, .accessoryRectangular])
     }
 }
@@ -151,8 +151,8 @@ private struct DueWidget: Widget {
                 .widgetURL(URL(string: "obotok://due"))
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
-        .configurationDisplayName("今週の期限")
-        .description("今日から7日分の件数を表示します。追加後に一度 Obotok を開いてください。")
+        .configurationDisplayName("今日から7日間の期限")
+        .description("今日の件数と、今日を含む7日間の合計を表示します。追加したら一度Obotokを開いてください。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -197,7 +197,7 @@ private struct DueView: View {
                     Text("7日間で\(week.reduce(0, +))件").privacySensitive()
                 }
             } else {
-                Text("開いて更新")
+                Text("Obotokを開いて更新")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

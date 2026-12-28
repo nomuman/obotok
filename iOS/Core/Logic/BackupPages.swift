@@ -6,9 +6,9 @@ enum BackupIssue: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .size: return "通常は40ページ・合計40 MB・1枚16 MBまでです。16 MBを超える写真は1枚ずつ、41,943,040バイトまで書き出せます。"
-        case .format: return "この形式のファイルは開けません。"
-        case .authentication: return "復元キーが違うか、ファイルが破損しています。"
-        case .unreadable: return "読み取れない写真があります。"
+        case .format: return "このファイルは開けません。Obotokで暗号化して書き出したファイルを選んでください。"
+        case .authentication: return "復元キーが違うか、ファイルが破損しています。このファイルを書き出したときのキーか確認してください。"
+        case .unreadable: return "開けない写真があります。元の記録は削除しないでください。"
         }
     }
 }

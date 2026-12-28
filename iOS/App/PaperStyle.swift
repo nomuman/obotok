@@ -240,6 +240,20 @@ struct PageHeader<Title: View, Actions: View>: View {
     }
 }
 
+extension View {
+    func noticeAlert(_ message: Binding<String?>) -> some View {
+        let parts = (message.wrappedValue ?? "").split(separator: "。", maxSplits: 1)
+        return alert(String(parts.first ?? ""), isPresented: Binding(
+            get: { message.wrappedValue != nil },
+            set: { if !$0 { message.wrappedValue = nil } }
+        )) {
+            Button("閉じる") { message.wrappedValue = nil }
+        } message: {
+            if parts.count > 1 { Text(String(parts[1])) }
+        }
+    }
+}
+
 enum PrintDate {
     static func month(_ date: Date) -> String {
         let cal = ArchiveText.calendar

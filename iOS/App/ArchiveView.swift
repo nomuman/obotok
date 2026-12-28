@@ -46,8 +46,9 @@ enum Shelf: String, CaseIterable {
 extension CaptureRecord {
     var completionAction: String {
         if isCompleted { return "未完了に戻す" }
-        let hasTimer = pages.contains { $0.tools?.timer != nil || $0.tools?.reply?.answer == .waiting }
-        return reminder == nil && !hasTimer ? "完了にする" : "完了して通知も止める"
+        if pages.contains(where: { $0.tools?.timer != nil }) { return "完了してタイマーと通知を止める" }
+        let waiting = pages.contains { $0.tools?.reply?.answer == .waiting }
+        return reminder == nil && !waiting ? "完了にする" : "完了して通知も止める"
     }
 }
 
@@ -163,7 +164,7 @@ struct ArchivePrompt<Icon: View>: View {
                 .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(lineWidth: 1).opacity(0.5) }
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel(button)
+            .accessibilityLabel(compact && typeSize.isAccessibilitySize ? shortButton ?? button : button)
             .accessibilityHint(compact && typeSize.isAccessibilitySize ? message : "")
             .padding(.top, tight ? 14 : 22)
             if typeSize.isAccessibilitySize && !compact { guidance.padding(.top, 16) }
@@ -369,13 +370,13 @@ struct ArchiveView<Actions: View>: View {
     @ViewBuilder private var empty: some View {
         if store.records.isEmpty {
             ArchivePrompt(image: .photoBuddy, title: "まだ写真がありません",
-                          message: "「撮る」でおたよりや家電のラベルを\nこのiPhoneに保存できます。",
+                          message: "おたよりを撮るか、手元の写真を取り込んでください。",
                           button: "写真を取り込む", icon: PaperIcon(.pocketPhotos, size: 26)) {
                 clearFilters()
                 importPhotos()
             }
         } else {
-            ArchivePrompt(image: .findPaper, title: "条件に合う写真はありません",
+            ArchivePrompt(image: .findPaper, title: "条件に合う写真がありません",
                           message: "「\(filterSummary)」で絞り込んでいます。",
                           button: "絞り込みを解除", icon: Image(systemName: "xmark.circle"), action: clearFilters)
         }
@@ -499,7 +500,7 @@ struct SettingsView: View {
             Form {
                 if store.settingsRecovered {
                     Section {
-                        Text("設定を読み込めなかったため、自動通知と覚えた準備時間をリセットしました。写真は残っています。")
+                        Text("設定を読み込めませんでした。自動通知と準備ごとの通知時刻を初期設定に戻しました。写真は残っています。")
                     }
                 }
                 Section { ThemeSettingsLink() }
@@ -524,7 +525,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("これから撮る写真") }
                 footer: {
-                    Text("年と期限がはっきり読めた写真が対象です。日付は写真でも確認してください。オフにすると自動の通知を取り消します。")
+                    Text("通知を自動で予約するのは、年まで書かれた期限を1つだけはっきり読み取れた場合です。日付は写真と見比べてください。オフにすると、自動で予約した通知だけを取り消します。")
                 }
                 Section {
                     NavigationLink {
@@ -536,16 +537,16 @@ struct SettingsView: View {
                 SoundSettings()
                 Section("保存と復元") {
                     RestoreButton()
-                    Text("写真はこの端末のObotokに保存します。端末のバックアップには含まれず、アプリの削除で消えます。")
+                    Text("Obotokの記録はiPhoneのバックアップに含まれません。アプリを削除すると記録も消えます。")
                         .font(.seed(.subheadline))
-                    Text("共有コードは24時間有効です。元の写真を消しても、相手が保存したコピーは残ります。")
+                    Text("共有コードは作成から24時間有効です。元の写真を削除しても、相手が保存したコピーは残ります。")
                         .font(.seed(.subheadline))
                 }
                 Section {
                     DisclosureGroup {
                         Text("音量ボタンでも撮影できます。")
                         Text("ロック画面やコントロールセンターに「Obotok で撮る」を追加できます。")
-                        Text("他のアプリの共有シートからも写真を取り込めます。")
+                        Text("ほかのアプリから取り込むには、写真の共有先にObotokを選びます。")
                     } label: {
                         PaperLabel(title: "撮影と取り込みのヒント", icon: .pocketBulb, size: 32)
                     }
@@ -590,11 +591,6 @@ extension View {
 private struct ArchiveErrors: ViewModifier {
     @EnvironmentObject private var store: ArchiveStore
     func body(content: Content) -> some View {
-        content.alert("確認してください", isPresented: Binding(
-            get: { store.errorMessage != nil },
-            set: { if !$0 { store.errorMessage = nil } }
-        )) { Button("閉じる") { store.errorMessage = nil } } message: {
-            Text(store.errorMessage ?? "")
-        }
+        content.noticeAlert($store.errorMessage)
     }
 }
