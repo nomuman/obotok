@@ -95,8 +95,10 @@ final class ReminderProbe: XCTestCase {
         let app = launch(entry: "search")
         let query = app.textFields["searchQuery"]
         XCTAssertTrue(query.waitForExistence(timeout: 15))
+        XCTAssertEqual(query.label, "写真の文字・型番・呼び名で検索")
         query.tap()
         query.typeText("2026")
+        XCTAssertEqual(query.label, "写真の文字・型番・呼び名で検索")
         let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "みどり学園")).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 10))
         match.tap()

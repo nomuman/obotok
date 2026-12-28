@@ -62,6 +62,7 @@ struct ArchiveSearch: View {
                             .padding(.leading, 4).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
+                .accessibilityLabel("写真の文字・型番・呼び名で検索")
                 .accessibilityIdentifier("searchQuery")
             if !query.isEmpty {
                 Button(action: resetQuery) {
