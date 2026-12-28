@@ -227,6 +227,83 @@ final class ArchiveStoreChecks: XCTestCase {
         XCTAssertEqual(reopened.records.first?.isCompleted, true)
         XCTAssertNil(store.errorMessage)
     }
+
+    @MainActor
+    private func waitForAlarms(_ store: ArchiveStore, ids: Set<UUID>) async throws {
+        for _ in 0..<200 where store.scheduled != ids {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(store.scheduled, ids)
+    }
+
+    @MainActor
+    func testPageTimersAndRepliesCoexistWithRecordReminderAndSurviveRestart() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let center = TestReminderCenter()
+        let (store, id) = try await makeStore(at: root, center: center)
+        let page = try XCTUnwrap(store.record(id)?.pages.first)
+        let timer = RecipeTimer(seconds: 120, step: "写真にある手順", next: nil, now: .now)
+        let check = ReplyCheck(due: Date.now.addingTimeInterval(240))
+        let regular = Date.now.addingTimeInterval(3600)
+        await store.setReminder(regular, for: id)
+        store.updateTools(page, notify: true) { $0.timer = timer }
+        store.updateTools(page, notify: true) { $0.reply = check }
+        await store.finishEdits()
+        try await waitForAlarms(store, ids: [id, timer.id, check.id])
+        XCTAssertEqual(center.requests.count, 3)
+        for request in center.requests.values {
+            XCTAssertEqual(request.content.userInfo["id"] as? String, id.uuidString)
+            XCTAssertFalse(request.content.body.contains(timer.step))
+            let isMain = request.identifier == "obotok." + id.uuidString
+            XCTAssertEqual(request.content.userInfo["page"] as? String, isMain ? nil : page.id.uuidString)
+        }
+        let second = ArchiveStore(disk: ArchiveDisk(root: root), center: center)
+        await second.start()
+        try await waitForAlarms(second, ids: [id, timer.id, check.id])
+        second.updateTools(page) { $0.timer?.toggle(at: .now) }
+        await second.finishEdits()
+        try await waitForAlarms(second, ids: [id, check.id])
+        second.updateTools(page) { $0.reply?.answer = .received }
+        await second.finishEdits()
+        try await waitForAlarms(second, ids: [id])
+        XCTAssertEqual(second.record(id)?.reminder, regular)
+        second.updateTools(page, notify: true) { $0.timer?.toggle(at: .now) }
+        await second.finishEdits()
+        try await waitForAlarms(second, ids: [id, timer.id])
+        second.toggleCompleted(id)
+        await second.finishEdits()
+        try await waitForAlarms(second, ids: [])
+        XCTAssertTrue(center.requests.isEmpty)
+        XCTAssertNil(second.record(id)?.pages.first?.tools?.timer)
+        XCTAssertEqual(second.record(id)?.pages.first?.tools?.reply?.answer, .received)
+    }
+
+    @MainActor
+    func testDeniedTimerContinuesInAppAndDeletionRemovesItsAlerts() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let center = TestReminderCenter()
+        center.granted = false
+        let (store, id) = try await makeStore(at: root, center: center)
+        let page = try XCTUnwrap(store.record(id)?.pages.first)
+        let timer = RecipeTimer(seconds: 300, step: "加熱", next: nil, now: .now)
+        store.updateTools(page, notify: true) { $0.timer = timer }
+        await store.finishEdits()
+        for _ in 0..<200 where store.schedulingIssue == nil { try await Task.sleep(for: .milliseconds(10)) }
+        guard case .notAllowed = store.schedulingIssue else { return XCTFail("Missing notification status") }
+        XCTAssertEqual(store.record(id)?.pages.first?.tools?.timer, timer)
+        XCTAssertTrue(store.scheduled.isEmpty)
+        XCTAssertTrue(center.requests.isEmpty)
+        center.granted = true
+        await store.start()
+        try await waitForAlarms(store, ids: [timer.id])
+        center.delivered = Set(center.requests.keys).union(["unrelated"])
+        await store.delete(id)
+        try await waitForAlarms(store, ids: [])
+        XCTAssertTrue(center.requests.isEmpty)
+        XCTAssertEqual(center.delivered, ["unrelated"])
+    }
 }
 
 @MainActor

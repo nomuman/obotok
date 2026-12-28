@@ -28,7 +28,7 @@ struct PageThumbnail: View {
 
 enum ArchiveRoute: Hashable {
     case search, due
-    case record(UUID, page: UUID? = nil, query: String = "")
+    case record(UUID, page: UUID? = nil, query: String = "", event: UUID? = nil)
 }
 
 enum Shelf: String, CaseIterable {
@@ -46,7 +46,8 @@ enum Shelf: String, CaseIterable {
 extension CaptureRecord {
     var completionAction: String {
         if isCompleted { return "未完了に戻す" }
-        return reminder == nil ? "完了にする" : "完了して通知も止める"
+        let hasTimer = pages.contains { $0.tools?.timer != nil || $0.tools?.reply?.answer == .waiting }
+        return reminder == nil && !hasTimer ? "完了にする" : "完了して通知も止める"
     }
 }
 
@@ -179,7 +180,8 @@ extension Destination {
         switch self {
         case .search: return [.search]
         case .due: return [.due]
-        case .detail(let id, let page): return [.record(id, page: page ?? store.record(id)?.reminderPage?.id)]
+        case .detail(let id, let page, let event):
+            return [.record(id, page: page ?? store.record(id)?.reminderPage?.id, event: event)]
         case .archive, .capture: return []
         }
     }
@@ -231,8 +233,8 @@ struct ArchiveView<Actions: View>: View {
                             clearFilters()
                             path = []
                         }
-                    case .record(let id, let page, let query):
-                        DetailView(id: id, page: page, query: query, addPage: addPage, sharePhoto: sharePhoto) {
+                    case .record(let id, let page, let query, let event):
+                        DetailView(id: id, page: page, query: query, event: event, addPage: addPage, sharePhoto: sharePhoto) {
                             if path.dropLast().last == .due { path.removeLast() }
                             else { path.append(.due) }
                         }
@@ -353,7 +355,10 @@ struct ArchiveView<Actions: View>: View {
     }
 
     private func filedPhoto(_ record: CaptureRecord, asRow: Bool) -> some View {
-        let page = (asRow ? record.reminderPage : nil) ?? record.pages.first
+        let active = record.pages.first { $0.tools?.timer != nil || $0.tools?.reply?.answer == .waiting }
+        let route = record.pages.first?.tools?.route
+        let stop = route.flatMap { trip in record.pages.first { $0.id == trip.page } }
+        let page = (asRow ? record.reminderPage : nil) ?? active ?? stop ?? record.pages.first
         return NavigationLink(value: ArchiveRoute.record(record.id, page: page?.id)) {
             FiledRecord(record: record, page: page, asRow: asRow)
         }
@@ -457,6 +462,9 @@ private struct FiledRecord: View {
                     Text(record.title).tracking(-0.6)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }.font(.seed(asRow ? .body : .subheadline, weight: .semibold))
+                if let summary = page?.toolSummary ?? record.pages.first?.toolSummary {
+                    Text(summary).foregroundStyle(Paper.folderSoft).lineLimit(2)
+                }
                 if asRow {
                     let position = page.map(record.pagePosition) ?? ""
                     Text(store.category(for: record).label + (position.isEmpty ? "" : "　" + position))

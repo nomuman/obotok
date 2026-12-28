@@ -17,6 +17,7 @@ enum ArchiveError: LocalizedError {
 
 enum RecordEdit: Sendable {
     case alias(String), category(CaptureCategory?), pinned(Bool), completed(Bool)
+    case tools(UUID, PhotoTools)
 
     func apply(to record: inout CaptureRecord) {
         switch self {
@@ -26,9 +27,22 @@ enum RecordEdit: Sendable {
             record.categoryOverride = value
         case .pinned(let value):
             record.isPinned = value
+        case .tools(let id, let value):
+            if let index = record.pages.firstIndex(where: { $0.id == id }) {
+                record.pages[index].tools = value
+            }
         case .completed(let value):
             record.isCompleted = value
-            if value { record.reminder = nil; record.optedOut = true }
+            if value {
+                record.reminder = nil
+                record.optedOut = true
+                for index in record.pages.indices {
+                    record.pages[index].tools?.timer = nil
+                    if record.pages[index].tools?.reply?.answer == .waiting {
+                        record.pages[index].tools?.reply = nil
+                    }
+                }
+            }
         }
     }
 }

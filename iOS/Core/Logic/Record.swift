@@ -29,6 +29,7 @@ struct CapturePage: Identifiable, Codable, Equatable, Sendable {
     var failed = false
     var regions: [TextRegion]?
     var qrCodes: [QRCode]?
+    var tools: PhotoTools?
 }
 
 enum Preparation: String, Codable, Sendable {

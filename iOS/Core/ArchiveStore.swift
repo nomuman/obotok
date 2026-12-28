@@ -100,6 +100,11 @@ final class ArchiveStore: ObservableObject {
 
     func data(for page: CapturePage) async throws -> Data { try await disk.data(page) }
 
+    func originalPhoto(for page: CapturePage) async -> UIImage? {
+        guard let data = try? await self.data(for: page), let image = UIImage(data: data) else { return nil }
+        return await image.byPreparingForDisplay() ?? image
+    }
+
     private static func makeThumbnailCache() -> NSCache<NSString, UIImage> {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 48
@@ -148,6 +153,31 @@ final class ArchiveStore: ObservableObject {
     func setAlias(_ alias: String, for id: UUID) { enqueue(id, .alias(alias)) }
     func setCategory(_ category: CaptureCategory?, for id: UUID) { enqueue(id, .category(category)) }
 
+    func page(_ id: UUID?) -> CapturePage? {
+        guard let id else { return nil }
+        return records.lazy.flatMap(\.pages).first { $0.id == id }
+    }
+
+    func updateTools(_ page: CapturePage, notify: Bool = false, _ change: (inout PhotoTools) -> Void) {
+        guard let record = record(page.recordID),
+              let current = record.pages.first(where: { $0.id == page.id }) else { return }
+        if notify && record.isCompleted {
+            errorMessage = "通知を使うには、記録の完了を取り消してください。"
+            return
+        }
+        var tools = current.tools ?? PhotoTools()
+        change(&tools)
+        guard tools != current.tools else { return }
+        enqueue(page.recordID, .tools(page.id, tools))
+        if notify {
+            Task {
+                try? await alarms.authorize()
+                await finishEdits()
+                alarms.refresh(alarmReport)
+            }
+        }
+    }
+
     func togglePin(_ id: UUID) {
         if let record = record(id) { enqueue(id, .pinned(!record.isPinned)) }
     }
@@ -159,12 +189,12 @@ final class ArchiveStore: ObservableObject {
     }
 
     func delete(_ id: UUID) async {
-        guard record(id) != nil else { return }
+        guard let original = record(id) else { return }
         reminderRequests[id] = nil
         await edit(id, .delete)
         if record(id) == nil {
             discardThumbnails()
-            alarms.removeDelivered(for: id)
+            alarms.removeDelivered(for: original)
         }
     }
     func retry(_ id: UUID) async { await edit(id, .retry) }
@@ -242,7 +272,7 @@ final class ArchiveStore: ObservableObject {
             edit.apply(to: &visible[i])
             switch edit {
             case .alias, .category: searchIndex[id]?.updateLabels(from: visible[i])
-            case .pinned, .completed: break
+            case .pinned, .completed, .tools: break
             }
         }
         records = visible
@@ -325,7 +355,14 @@ private struct DeviceReminderCenter: ReminderCenter {
 @MainActor
 private final class LocalAlarms {
     private let center: any ReminderCenter
+    private struct Destination: Equatable {
+        let record: UUID
+        let page: UUID?
+        let message: String
+    }
+
     private var target = [String: Date]()
+    private var destinations = [String: Destination]()
     private var verified = Set<UUID>()
     private var reserved = Set<String>()
     private var revision = 0
@@ -339,8 +376,19 @@ private final class LocalAlarms {
         self.center = center
     }
 
-    func removeDelivered(for id: UUID) {
-        center.removeDelivered([prefix + id.uuidString])
+    func removeDelivered(for record: CaptureRecord) {
+        let key = prefix + record.id.uuidString
+        let ids = record.pages.flatMap { [$0.tools?.timer?.id, $0.tools?.reply?.id].compactMap { $0 } }
+        center.removeDelivered([key] + ids.map { key + "." + $0.uuidString })
+    }
+
+    private func eventID(_ key: String) -> UUID? {
+        key.split(separator: ".").last.flatMap { UUID(uuidString: String($0)) }
+    }
+
+    private func isReserved(_ key: String) -> Bool {
+        guard key.hasPrefix(prefix) else { return false }
+        return reserved.contains(prefix + key.dropFirst(prefix.count).prefix(while: { $0 != "." }))
     }
 
     func authorize() async throws {
@@ -354,25 +402,40 @@ private final class LocalAlarms {
     func reconcile(_ records: [CaptureRecord], unavailable: Set<UUID>, force: Bool, report: @escaping Report) {
         let now = Date()
         var desired = [String: Date]()
+        var routes = [String: Destination]()
         for record in records where !record.isCompleted {
-            guard let time = record.reminder else { continue }
-            let due = Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.up))
-            if due > now { desired[prefix + record.id.uuidString] = due }
+            func schedule(_ time: Date?, _ message: String, page: UUID? = nil, event: UUID? = nil) {
+                guard let time, time > now else { return }
+                let key = prefix + record.id.uuidString + (event.map { "." + $0.uuidString } ?? "")
+                desired[key] = Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.up))
+                routes[key] = Destination(record: record.id, page: page, message: message)
+            }
+            schedule(record.reminder, "撮っておいたものを確認する時間です。")
+            for page in record.pages where page.tools != nil {
+                if let timer = page.tools?.timer {
+                    schedule(timer.end, "タイマーが終了しました。", page: page.id, event: timer.id)
+                }
+                if let reply = page.tools?.reply, reply.answer == .waiting {
+                    schedule(reply.due, "返事が届いたか確認しましょう。", page: page.id, event: reply.id)
+                }
+            }
         }
         let preserve = Set(unavailable.map { prefix + $0.uuidString })
-        guard force || desired != target || reserved != preserve else { return }
+        guard force || desired != target || routes != destinations || reserved != preserve else { return }
         reserved = preserve
         // Invalidate a previous time immediately, even before the async OS check.
-        verified = verified.filter { id in
-            let key = prefix + id.uuidString
-            return !force && desired[key] != nil && desired[key] == target[key]
-        }
-        let removed = target.keys.filter { !reserved.contains($0) && desired[$0] == nil && (target[$0] ?? .distantPast) > now }
+        verified = Set(desired.keys.compactMap { key in
+            guard !force, desired[key] == target[key], routes[key] == destinations[key],
+                  let id = eventID(key), verified.contains(id) else { return nil }
+            return id
+        })
+        let removed = target.keys.filter { !isReserved($0) && desired[$0] == nil && (target[$0] ?? .distantPast) > now }
         if !removed.isEmpty {
             center.removePending(removed)
             center.removeDelivered(removed)
         }
         target = desired
+        destinations = routes
         refresh(report)
     }
 
@@ -398,7 +461,7 @@ private final class LocalAlarms {
                 guard let self else { return }
                 let now = Date()
                 self.target = self.target.filter { $0.value > now }
-                self.verified = self.verified.filter { self.target[self.prefix + $0.uuidString] != nil }
+                self.verified.formIntersection(self.target.keys.compactMap { self.eventID($0) })
                 self.refresh(report)
             }
         }
@@ -407,8 +470,9 @@ private final class LocalAlarms {
     private func matches(_ request: UNNotificationRequest, at expected: Date) -> Bool {
         guard let trigger = request.trigger as? UNCalendarNotificationTrigger, !trigger.repeats,
               let actual = trigger.nextTriggerDate(),
-              let record = request.content.userInfo["id"] as? String,
-              prefix + record == request.identifier else { return false }
+              let route = destinations[request.identifier],
+              request.content.userInfo["id"] as? String == route.record.uuidString,
+              request.content.userInfo["page"] as? String == route.page?.uuidString else { return false }
         return abs(actual.timeIntervalSince(expected)) < 0.01
     }
 
@@ -422,12 +486,12 @@ private final class LocalAlarms {
         }
         // A locked or damaged manifest is not evidence of a deletion. Preserve
         // its pending alarm and reserve its slot until the record can be read.
-        let held = pending.filter { reserved.contains($0.identifier) }.count
+        let held = pending.filter { isReserved($0.identifier) }.count
         let available = max(capacity - held, 0)
         let selected = ordered.prefix(available)
         var wanted = [String: Date]()
         for (key, date) in selected { wanted[key] = date }
-        let ours = pending.filter { $0.identifier.hasPrefix(prefix) && !reserved.contains($0.identifier) }
+        let ours = pending.filter { $0.identifier.hasPrefix(prefix) && !isReserved($0.identifier) }
         // Remove superseded overflow requests too, even when they are still in the archive.
         let unused = ours.map(\.identifier).filter { wanted[$0] == nil }
         if !unused.isEmpty { center.removePending(unused) }
@@ -453,9 +517,11 @@ private final class LocalAlarms {
             // replacement by issuing a separate remove for the same identifier.
             let content = UNMutableNotificationContent()
             content.title = "Obotok"
-            content.body = "撮っておいたものを確認する時間です。"
+            guard let route = destinations[key] else { continue }
+            content.body = route.message
             content.sound = .default
-            content.userInfo = ["id": String(key.dropFirst(prefix.count))]
+            content.userInfo = ["id": route.record.uuidString]
+            if let page = route.page { content.userInfo["page"] = page.uuidString }
             var utc = Calendar(identifier: .gregorian)
             utc.timeZone = TimeZone.gmt
             var when = utc.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
@@ -465,7 +531,7 @@ private final class LocalAlarms {
             do { try await center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger)) }
             catch { continue } // Check every request independently against the actual queue below.
             if current != revision {
-                if target[key] == nil && !reserved.contains(key) {
+                if target[key] == nil && !isReserved(key) {
                     center.removePending([key])
                     if date > Date() { center.removeDelivered([key]) }
                 }
@@ -477,9 +543,9 @@ private final class LocalAlarms {
         guard current == revision else { return }
         var valid = Set<UUID>()
         var stale = [String]()
-        for request in confirmed where request.identifier.hasPrefix(prefix) && !reserved.contains(request.identifier) {
+        for request in confirmed where request.identifier.hasPrefix(prefix) && !isReserved(request.identifier) {
             let key = request.identifier
-            guard let date = wanted[key], let id = UUID(uuidString: String(key.dropFirst(prefix.count))),
+            guard let date = wanted[key], let id = eventID(key),
                   matches(request, at: date) else {
                 stale.append(key)
                 continue

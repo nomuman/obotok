@@ -136,7 +136,7 @@ enum PageReader {
         }
         var region = TextRegion(bounds: upright(bounds))
         let value = text.string
-        for digits in value.split(whereSeparator: { !$0.isNumber }) where digits.count > 1 && digits.count < value.count {
+        for digits in value.split(whereSeparator: { !$0.isNumber }) where digits.count < value.count {
             if let box = try? text.boundingBox(for: digits.startIndex..<digits.endIndex) {
                 region.numbers.append(.init(start: value.distance(from: value.startIndex, to: digits.startIndex),
                                             length: digits.count, bounds: upright(box.boundingBox)))

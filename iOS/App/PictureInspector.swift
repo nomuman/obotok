@@ -78,6 +78,8 @@ struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     let title: String
     @Binding var zoomed: Bool
+    var mark: CGPoint?
+    var place: ((CGPoint) -> Void)?
 
     func makeUIView(context: Context) -> ImageScrollView {
         let scroll = ImageScrollView()
@@ -96,11 +98,21 @@ struct ZoomableImage: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: scroll, action: #selector(ImageScrollView.toggleZoom(_:)))
         tap.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(tap)
+        if place != nil {
+            let single = UITapGestureRecognizer(target: scroll, action: #selector(ImageScrollView.placeMark(_:)))
+            single.require(toFail: tap)
+            scroll.addGestureRecognizer(single)
+        }
         scroll.zoomChanged = { zoomed = $0 }
         return scroll
     }
 
     func updateUIView(_ scroll: ImageScrollView, context: Context) {
+        scroll.place = place
+        if scroll.mark != mark {
+            scroll.mark = mark
+            scroll.setNeedsLayout()
+        }
         if scroll.photo.image !== image {
             scroll.photo.image = image
             scroll.setNeedsLayout()
@@ -110,6 +122,9 @@ struct ZoomableImage: UIViewRepresentable {
     final class ImageScrollView: UIScrollView, UIScrollViewDelegate {
         let photo = UIImageView()
         var zoomChanged: ((Bool) -> Void)?
+        var mark: CGPoint?
+        var place: ((CGPoint) -> Void)?
+        private let ring = UIView()
         private var viewport = CGSize.zero
         private var enlarged = false
 
@@ -126,6 +141,29 @@ struct ZoomableImage: UIViewRepresentable {
             }
             photo.center = CGPoint(x: max(contentSize.width, bounds.width) / 2,
                                    y: max(contentSize.height, bounds.height) / 2)
+            if let mark {
+                if ring.superview == nil {
+                    ring.frame.size = CGSize(width: 30, height: 30)
+                    ring.isUserInteractionEnabled = false
+                    ring.layer.borderWidth = 4
+                    ring.layer.borderColor = UIColor.systemOrange.cgColor
+                    ring.layer.cornerRadius = 15
+                    ring.layer.shadowColor = UIColor.black.cgColor
+                    ring.layer.shadowOpacity = 0.45
+                    ring.layer.shadowRadius = 2
+                    ring.layer.shadowOffset = .zero
+                    addSubview(ring)
+                }
+                let point = CGPoint(x: mark.x * photo.bounds.width, y: mark.y * photo.bounds.height)
+                ring.center = photo.convert(point, to: self)
+            } else { ring.removeFromSuperview() }
+        }
+
+        @objc func placeMark(_ gesture: UITapGestureRecognizer) {
+            let point = gesture.location(in: photo)
+            guard photo.bounds.contains(point) else { return }
+            place?(CGPoint(x: point.x / photo.bounds.width, y: point.y / photo.bounds.height))
+            UISelectionFeedbackGenerator().selectionChanged()
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }

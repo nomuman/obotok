@@ -25,6 +25,11 @@ struct DetailView: View {
     @State private var deleting = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var readingOpen = false
+    @State private var analysis: PhotoAnalysis?
+    @State private var focusedEvent: UUID?
+    @State private var pickingTool = false
+    @State private var link: PhotoTool?
+    @State private var addingLink: (page: UUID, tool: PhotoTool)?
 
     private struct ExpandedPhoto: Identifiable {
         let page: CapturePage
@@ -32,7 +37,7 @@ struct DetailView: View {
         var id: UUID { page.id }
     }
 
-    init(id: UUID, page: UUID?, query: String, addPage: @escaping (UUID) -> Void,
+    init(id: UUID, page: UUID?, query: String, event: UUID?, addPage: @escaping (UUID) -> Void,
          sharePhoto: @escaping (CaptureRecord, CapturePage) -> Void, showDeadlines: @escaping () -> Void) {
         self.id = id
         self.query = query
@@ -40,6 +45,7 @@ struct DetailView: View {
         self.addPage = addPage
         self.sharePhoto = sharePhoto
         _selected = State(initialValue: page)
+        _focusedEvent = State(initialValue: event)
     }
 
     var body: some View {
@@ -55,6 +61,13 @@ struct DetailView: View {
                 .foregroundStyle(Paper.chalk).tint(Paper.chalk)
                 .background(Paper.desk)
                 .toolbar(.hidden, for: .navigationBar)
+                .task(id: PhotoAnalysis.Input(page, record)) {
+                    let result = await PhotoAnalysis.read(page, alias: record.alias, records: store.records)
+                    if !Task.isCancelled { analysis = result }
+                }
+                .sheet(isPresented: $pickingTool) {
+                    PhotoToolPicker(page: page, choices: analysis?.choices(page, in: record) ?? [])
+                }
                 .sheet(isPresented: $exportingPlus) {
                     NavigationStack {
                         PlusView(record: record)
@@ -95,7 +108,12 @@ struct DetailView: View {
 
     private func usesPhotoTitle(_ record: CaptureRecord, _ page: CapturePage) -> Bool {
         if !query.isEmpty { return record.matchingPage(for: query)?.page.id != page.id }
+        if !actions(record, page).isEmpty { return false }
         return record.dates.isEmpty && record.reminder == nil && record.superseded != true
+    }
+
+    private func actions(_ record: CaptureRecord, _ page: CapturePage) -> [PhotoTool] {
+        analysis?.choices(page, in: record, event: focusedEvent) ?? []
     }
 
     private func header(_ record: CaptureRecord, _ page: CapturePage) -> some View {
@@ -120,6 +138,7 @@ struct DetailView: View {
                 .compactMap { $0 }.joined(separator: "、"))
         } actions: {
             Menu {
+                Button("写真からできること", systemImage: "photo.badge.plus") { pickingTool = true }
                 RecordActions(record: record)
                 Button("呼び名を変更", systemImage: "pencil") { name = record.alias; editingName = true }
                 Button(record.needsBack ? "裏面を撮る" : "ページを追加", systemImage: "plus.rectangle.on.rectangle") {
@@ -137,18 +156,20 @@ struct DetailView: View {
     }
 
     private func content(_ record: CaptureRecord, _ page: CapturePage, size: CGSize) -> some View {
+        let choices = actions(record, page)
+        let compact = !choices.isEmpty && query.isEmpty
         let dated = query.isEmpty && (!record.dates.isEmpty || record.reminder != nil || record.superseded == true)
         let match = record.matchingPage(for: query)
         let excerpt = (match?.page.id == page.id ? match?.line : nil) ?? page.matchingLine(query)
         let source = record.deadlineReference
         let mark = dated ? (source?.page.id == page.id ? record.preparationLine ?? source?.date.source : nil) : excerpt
-        let photoHeight = dated ? min(316, max(194, size.height * 0.415)) : min(328, max(198, size.height * 0.37))
+        let photoHeight = dated || compact ? min(316, max(194, size.height * 0.415)) : min(328, max(198, size.height * 0.37))
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 0).id("start")
-                    if !dated { headline(record, page, excerpt: excerpt) }
-                    if dated && record.pages.count > 1 {
+                    if !dated && !compact { headline(record, page, excerpt: excerpt) }
+                    if (dated || compact) && record.pages.count > 1 {
                         Text(record.pagePosition(page))
                             .font(.seed(.subheadline)).foregroundStyle(Paper.onDesk)
                             .frame(maxWidth: .infinity)
@@ -165,12 +186,28 @@ struct DetailView: View {
                         .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
                     }
                     .buttonStyle(PressStyle())
-                    .frame(maxWidth: .infinity, minHeight: photoHeight)
-                    .padding(.top, dated && record.pages.count == 1 ? 18 : 6)
-                    .padding(.bottom, 24)
                     .accessibilityLabel("写真を拡大").accessibilityValue(record.pagePosition(page))
+                    .overlay {
+                        if let analysis, let tool = choices.first, let preview, preview.id == page.id, query.isEmpty {
+                            PhotoActionBadge(page: page, hints: analysis.hints, tool: tool,
+                                             imageSize: preview.image.size, link: $link)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: photoHeight)
+                    .padding(.top, (dated || compact) && record.pages.count == 1 ? 18 : 6)
+                    .padding(.bottom, 24)
                     VStack(alignment: .leading, spacing: 0) {
                         PageQRCodes(page: page).id(page.id)
+                        if let analysis, !choices.isEmpty {
+                            PhotoActionPanel(record: record, page: page, analysis: analysis,
+                                             choices: choices, link: $link, select: selectPage, addPage: {
+                                if let tool = choices.first, tool == .reference || tool == .seat {
+                                    addingLink = (page.id, tool)
+                                }
+                                addPage(id)
+                            }, showMore: { pickingTool = true })
+                            .id(page.id)
+                        }
                         if dated {
                             notification(record, page)
                             Rectangle().fill(Paper.rule).frame(height: 1).padding(.vertical, 20)
@@ -191,10 +228,24 @@ struct DetailView: View {
                 }
             }
             .onChange(of: record.pages.count) { oldCount, newCount in
-                if newCount > oldCount { selected = record.pages.last?.id }
+                if newCount > oldCount {
+                    if let addingLink, addingLink.page == page.id {
+                        link = addingLink.tool
+                    } else {
+                        selected = record.pages.last?.id
+                    }
+                    addingLink = nil
+                }
+            }
+            .onChange(of: page.tools?.preferred) { _, _ in
+                focusedEvent = nil
+                proxy.scrollTo("start", anchor: .top)
             }
             .onChange(of: page.id) { _, _ in
                 readingOpen = false
+                focusedEvent = nil
+                addingLink = nil
+                link = nil
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { proxy.scrollTo("start", anchor: .top) }
             }
         }
@@ -407,13 +458,6 @@ private extension CapturePage {
     var dateLines: String {
         var seen = Set<String>()
         return dates.map(\.source).filter { seen.insert($0).inserted }.joined(separator: "\n")
-    }
-}
-
-private extension ArchiveStore {
-    func originalPhoto(for page: CapturePage) async -> UIImage? {
-        guard let data = try? await self.data(for: page), let image = UIImage(data: data) else { return nil }
-        return await image.byPreparingForDisplay() ?? image
     }
 }
 

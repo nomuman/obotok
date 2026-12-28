@@ -143,6 +143,41 @@
 			path = "App/PageQRCodes.swift";
 			sourceTree = SOURCE_ROOT;
 		};
+		DAF34ADA4E244501B7326777 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PagePlanView.swift;
+			path = "App/PagePlanView.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		DDAAF1836A3A48DDAE51FF83 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PhotoLinks.swift;
+			path = "App/PhotoLinks.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		0ECF167128554155A680C776 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PhotoTiming.swift;
+			path = "App/PhotoTiming.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		9512E40C2C764CD78041A713 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PhotoNotes.swift;
+			path = "App/PhotoNotes.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		FFA303FE0DAC4068A08C0C4A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PhotoActions.swift;
+			path = "App/PhotoActions.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		D3ACC9EBC5E65AE60D5A6341 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -239,6 +274,27 @@
 			lastKnownFileType = sourcecode.swift;
 			name = QRCode.swift;
 			path = "Core/Logic/QRCode.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		371D168698E644CB8A120A76 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = DepartureTable.swift;
+			path = "Core/Logic/DepartureTable.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		FEFA932C50BE4DB696814A93 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PhotoReading.swift;
+			path = "Core/Logic/PhotoReading.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		C6823D6BA9B6467BA674A573 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PhotoTools.swift;
+			path = "Core/Logic/PhotoTools.swift";
 			sourceTree = SOURCE_ROOT;
 		};
 		806D4E3A91B7FC93979CF92F = {
@@ -539,6 +595,11 @@
 				82C7ACB57E38C1E289189546,
 				00F6EFBEA757C30C9149BB9F,
 				A5AD869A028D4973B4B29FEB,
+				DAF34ADA4E244501B7326777,
+				DDAAF1836A3A48DDAE51FF83,
+				0ECF167128554155A680C776,
+				9512E40C2C764CD78041A713,
+				FFA303FE0DAC4068A08C0C4A,
 				D3ACC9EBC5E65AE60D5A6341,
 				8A354A01B89657A85B1714F5,
 				9C346415AB214464B94F6D0B,
@@ -576,6 +637,9 @@
 				62380CF21C81A7598B020594,
 				8008013271CA80619EE5382A,
 				6E1E96F081C348B6A5BA31F7,
+				371D168698E644CB8A120A76,
+				FEFA932C50BE4DB696814A93,
+				C6823D6BA9B6467BA674A573,
 				806D4E3A91B7FC93979CF92F,
 				1FE13D099D4D9B27C47947BE,
 			);
@@ -751,6 +815,26 @@
 			isa = PBXBuildFile;
 			fileRef = A5AD869A028D4973B4B29FEB;
 		};
+		C5151356FBE14A5ABB4CA3DC = {
+			isa = PBXBuildFile;
+			fileRef = DAF34ADA4E244501B7326777;
+		};
+		F6FA356B82C44739949F2692 = {
+			isa = PBXBuildFile;
+			fileRef = DDAAF1836A3A48DDAE51FF83;
+		};
+		57DF5537AC654D28A440B5E8 = {
+			isa = PBXBuildFile;
+			fileRef = 0ECF167128554155A680C776;
+		};
+		D74AFA200FBA4FE78383077C = {
+			isa = PBXBuildFile;
+			fileRef = 9512E40C2C764CD78041A713;
+		};
+		42DB3B3F0AB9460D80D4F936 = {
+			isa = PBXBuildFile;
+			fileRef = FFA303FE0DAC4068A08C0C4A;
+		};
 		4588D3A2D9A152C5BAE6CD66 = {
 			isa = PBXBuildFile;
 			fileRef = D3ACC9EBC5E65AE60D5A6341;
@@ -806,6 +890,18 @@
 		4946737D797049FFB7A87051 = {
 			isa = PBXBuildFile;
 			fileRef = 6E1E96F081C348B6A5BA31F7;
+		};
+		C3C6DD05BEE84CCCAC3846B2 = {
+			isa = PBXBuildFile;
+			fileRef = 371D168698E644CB8A120A76;
+		};
+		6D66B92710C24923B1FF2343 = {
+			isa = PBXBuildFile;
+			fileRef = FEFA932C50BE4DB696814A93;
+		};
+		F1694C56318C4C669703624E = {
+			isa = PBXBuildFile;
+			fileRef = C6823D6BA9B6467BA674A573;
 		};
 		DCF8628EF6C3F79F408DC72C = {
 			isa = PBXBuildFile;
@@ -876,6 +972,11 @@
 				062C018AD472E059A1AAB6A2,
 				3F2D2D1D6EDAB17A969CCDEA,
 				FE1F888B29124E47A8A40B38,
+				C5151356FBE14A5ABB4CA3DC,
+				F6FA356B82C44739949F2692,
+				57DF5537AC654D28A440B5E8,
+				D74AFA200FBA4FE78383077C,
+				42DB3B3F0AB9460D80D4F936,
 				4588D3A2D9A152C5BAE6CD66,
 				01DAE599021E938BEF77E384,
 				246A030062444048A7FDB9CE,
@@ -890,6 +991,9 @@
 				DA7D1867E8B0C2DB368AB217,
 				27882B679540575A0272DF29,
 				4946737D797049FFB7A87051,
+				C3C6DD05BEE84CCCAC3846B2,
+				6D66B92710C24923B1FF2343,
+				F1694C56318C4C669703624E,
 				DCF8628EF6C3F79F408DC72C,
 				66759883923050A4CB1478A2,
 				ACC076FDCB3DC3256CC0A242,
@@ -1449,7 +1553,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 19;
 				MARKETING_VERSION = 1.0;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
@@ -1475,7 +1579,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 19;
 				MARKETING_VERSION = 1.0;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_TESTABILITY = NO;

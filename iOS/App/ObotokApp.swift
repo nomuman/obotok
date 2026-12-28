@@ -79,16 +79,21 @@ private final class ReminderOpener: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
-        let id = response.notification.request.content.userInfo["id"] as? String
+        let info = response.notification.request.content.userInfo
+        let id = (info["id"] as? String).flatMap(UUID.init(uuidString:))
+        let page = (info["page"] as? String).flatMap(UUID.init(uuidString:))
+        let event = response.notification.request.identifier.split(separator: ".").last
+            .flatMap { UUID(uuidString: String($0)) }
         Task { @MainActor in
-            ObotokEntry.request(id.flatMap(UUID.init(uuidString:)).map { "record/" + $0.uuidString } ?? "due")
+            let query = page.map { "?page=" + $0.uuidString + "&event=" + (event?.uuidString ?? "") } ?? ""
+            ObotokEntry.request(id.map { "record/" + $0.uuidString + query } ?? "due")
             completionHandler()
         }
     }
 }
 
 enum Destination: Equatable {
-    case capture, archive, search, due, detail(UUID, page: UUID? = nil)
+    case capture, archive, search, due, detail(UUID, page: UUID? = nil, event: UUID? = nil)
 }
 
 private enum CameraOrigin: Equatable {
@@ -505,7 +510,13 @@ struct HomeView: View {
         case "family": present(.family)
         case "archive": show(.archive)
         case "record":
-            if let id = UUID(uuidString: url.lastPathComponent) { show(.detail(id)) }
+            if let id = UUID(uuidString: url.lastPathComponent) {
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+                func value(_ name: String) -> UUID? {
+                    query?.first(where: { $0.name == name })?.value.flatMap(UUID.init(uuidString:))
+                }
+                show(.detail(id, page: value("page"), event: value("event")))
+            }
         default: break
         }
     }
