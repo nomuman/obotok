@@ -6,8 +6,6 @@ struct PhotoNoteView: View {
     let event: String?
     let previous: CapturePage?
     @State private var editing = false
-    @State private var topic = ""
-    @State private var message = ""
     @State private var source: CapturePage?
     @State private var removing = false
 
@@ -37,7 +35,7 @@ struct PhotoNoteView: View {
             }
         }
         if let note = page.tools?.note {
-            Button { edit(note) } label: {
+            Button { editing = true } label: {
                 sticky("「\(note.topic)」の付箋", date: nil, note: note, action: "書き直す")
             }
             .buttonStyle(PressStyle())
@@ -48,34 +46,14 @@ struct PhotoNoteView: View {
                 }
         } else {
             Button(event.map { "次の\($0)に付箋を残す" } ?? "付箋を残す", systemImage: "square.and.pencil") {
-                edit(nil)
+                editing = true
             }.buttonStyle(PaperButton(outlined: true))
         }
         Color.clear.frame(height: 0)
             .sheet(isPresented: $editing) {
-                let key = topic.trimmingCharacters(in: .whitespacesAndNewlines)
-                let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-                ToolEditor(title: "次回の付箋", saveTitle: "残す",
-                           valid: (2...40).contains(ArchiveText.compact(key).count) && (1...160).contains(text.count)) {
-                    store.updateTools(page) { $0.note = ReturnNote(topic: key, message: text) }
-                } content: {
-                    Section {
-                        TextField("例　運動会", text: $topic)
-                    } header: { Text("付箋を表示する言葉（2〜40文字）") } footer: {
-                        Text("次に同じ行事の写真を撮ると、写真の文字や呼び名をもとに付箋を表示します。")
-                    }
-                    Section("メモ") {
-                        TextField("例　ベビーカーなら東門が楽！", text: $message, axis: .vertical).lineLimit(3...8)
-                        Text("\(message.count) / 160").font(.seed(.caption)).foregroundStyle(Paper.soft)
-                    }
-                }
+                PhotoNoteEditor(page: page, topic: page.tools?.note?.topic ?? event ?? previous?.tools?.note?.topic ?? "",
+                                message: page.tools?.note?.message ?? "")
             }
-    }
-
-    private func edit(_ note: ReturnNote?) {
-        topic = note?.topic ?? event ?? previous?.tools?.note?.topic ?? ""
-        message = note?.message ?? ""
-        editing = true
     }
 
     private func sticky(_ heading: String, date: Date?, note: ReturnNote, action: String) -> some View {
@@ -110,6 +88,32 @@ struct PhotoNoteView: View {
                 .frame(width: 88, height: 19).rotationEffect(.degrees(-3)).offset(y: -9)
         }
         .padding(.top, 9)
+    }
+}
+
+private struct PhotoNoteEditor: View {
+    @EnvironmentObject private var store: ArchiveStore
+    let page: CapturePage
+    @State var topic: String
+    @State var message: String
+
+    var body: some View {
+        let key = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        ToolEditor(title: "次回の付箋", saveTitle: "残す",
+                   valid: (2...40).contains(ArchiveText.compact(key).count) && (1...160).contains(text.count)) {
+            store.updateTools(page) { $0.note = ReturnNote(topic: key, message: text) }
+        } content: {
+            Section {
+                TextField("例　運動会", text: $topic)
+            } header: { Text("付箋を表示する言葉（2〜40文字）") } footer: {
+                Text("次に同じ行事の写真を撮ると、写真の文字や呼び名をもとに付箋を表示します。")
+            }
+            Section("メモ") {
+                TextField("例　ベビーカーなら東門が楽！", text: $message, axis: .vertical).lineLimit(3...8)
+                Text("\(message.count) / 160").font(.seed(.caption)).foregroundStyle(Paper.soft)
+            }
+        }
     }
 }
 

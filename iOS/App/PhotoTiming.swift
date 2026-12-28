@@ -39,8 +39,6 @@ struct RecipeTimerView: View {
     let steps: [PhotoHints.Step]
     @State private var index = 0
     @State private var editing = false
-    @State private var minutes = 5
-    @State private var seconds = 0
 
     private var step: PhotoHints.Step? { steps.indices.contains(index) ? steps[index] : steps.first }
 
@@ -106,27 +104,11 @@ struct RecipeTimerView: View {
                 if let next = step.next { nextStep(next, done: false) }
             }
             Button(step == nil ? "タイマーの時間を決める" : "時間を変更", systemImage: "clock") {
-                let value = step?.seconds ?? 300
-                minutes = value / 60
-                seconds = value % 60
                 editing = true
             }.font(.seed(.subheadline, weight: .bold)).frame(minHeight: 44)
             .sheet(isPresented: $editing) {
-                ToolEditor(title: "タイマー", saveTitle: "開始", valid: minutes + seconds > 0) {
-                    store.startTimer(page, step: .init(seconds: minutes * 60 + seconds, source: step?.source ?? "タイマー",
-                                                        next: step?.next))
-                } content: {
-                    if let step { Text(step.source) }
-                    HStack {
-                        Picker("分", selection: $minutes) {
-                            ForEach(0...360, id: \.self) { Text("\($0)分") }
-                        }
-                        Picker("秒", selection: $seconds) {
-                            ForEach(0..<60, id: \.self) { Text("\($0)秒") }
-                        }
-                    }.pickerStyle(.wheel)
-                }
-                .presentationDetents([.medium, .large])
+                let value = step?.seconds ?? 300
+                RecipeTimerEditor(page: page, step: step, minutes: value / 60, seconds: value % 60)
             }
         }
     }
@@ -144,13 +126,38 @@ struct RecipeTimerView: View {
     }
 }
 
+private struct RecipeTimerEditor: View {
+    @EnvironmentObject private var store: ArchiveStore
+    let page: CapturePage
+    let step: PhotoHints.Step?
+    @State var minutes: Int
+    @State var seconds: Int
+
+    var body: some View {
+        ToolEditor(title: "タイマー", saveTitle: "開始", valid: minutes + seconds > 0) {
+            store.startTimer(page, step: .init(seconds: minutes * 60 + seconds, source: step?.source ?? "タイマー",
+                                                next: step?.next))
+        } content: {
+            if let step { Text(step.source) }
+            HStack {
+                Picker("分", selection: $minutes) {
+                    ForEach(0...360, id: \.self) { Text("\($0)分") }
+                }
+                Picker("秒", selection: $seconds) {
+                    ForEach(0..<60, id: \.self) { Text("\($0)秒") }
+                }
+            }.pickerStyle(.wheel)
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 struct TimetableView: View {
     @EnvironmentObject private var store: ArchiveStore
     let page: CapturePage
     let tables: [DepartureTable]
     @State private var selected = ""
     @State private var editing = false
-    @State private var input = ""
 
     private var table: DepartureTable? {
         tables.count == 1 ? tables.first : tables.first { $0.title == selected }
@@ -197,7 +204,7 @@ struct TimetableView: View {
             ToolText(text: "写真を見ながら、使う便の時刻を入力できます。")
         }
         HStack {
-            Button("時刻を編集", systemImage: "pencil") { input = table?.text ?? ""; editing = true }
+            Button("時刻を編集", systemImage: "pencil") { editing = true }
                 .frame(minHeight: 44)
             if page.tools?.timetable != nil {
                 Spacer()
@@ -207,15 +214,7 @@ struct TimetableView: View {
             }
         }.font(.seed(.subheadline))
         .sheet(isPresented: $editing) {
-            let times = DepartureTable.times(in: input)
-            ToolEditor(title: "発車時刻", saveTitle: "保存", valid: !times.isEmpty) {
-                store.updateTools(page) { $0.timetable = times.map(DepartureTable.clock).joined(separator: " ") }
-            } content: {
-                Section("乗る曜日と行き先の発車時刻") {
-                    TextField("例　16:28 17:04 17:32", text: $input, axis: .vertical).lineLimit(3...10)
-                    Text("保存する時刻　" + times.map(DepartureTable.clock).joined(separator: "　"))
-                }
-            }
+            TimetableEditor(page: page, input: table?.text ?? "")
         }
     }
 
@@ -231,12 +230,29 @@ struct TimetableView: View {
     }
 }
 
+private struct TimetableEditor: View {
+    @EnvironmentObject private var store: ArchiveStore
+    let page: CapturePage
+    @State var input: String
+
+    var body: some View {
+        let times = DepartureTable.times(in: input)
+        ToolEditor(title: "発車時刻", saveTitle: "保存", valid: !times.isEmpty) {
+            store.updateTools(page) { $0.timetable = times.map(DepartureTable.clock).joined(separator: " ") }
+        } content: {
+            Section("乗る曜日と行き先の発車時刻") {
+                TextField("例　16:28 17:04 17:32", text: $input, axis: .vertical).lineLimit(3...10)
+                Text("保存する時刻　" + times.map(DepartureTable.clock).joined(separator: "　"))
+            }
+        }
+    }
+}
+
 struct ReplyCheckView: View {
     @EnvironmentObject private var store: ArchiveStore
     let page: CapturePage
     let hints: PhotoHints
     @State private var editing = false
-    @State private var due = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -254,7 +270,7 @@ struct ReplyCheckView: View {
                                 Text(contact).textSelection(.enabled)
                             } else { ToolText(text: "写真に問い合わせ先がないか確認してください。") }
                             Button("返事が届いた") { answer(.received) }.buttonStyle(PaperButton())
-                            Button("もう一度確認する日時を決める") { openEditor() }.frame(minHeight: 44)
+                            Button("もう一度確認する日時を決める") { editing = true }.frame(minHeight: 44)
                         case .waiting:
                             if check.due > time.date {
                                 heading("返事の確認")
@@ -272,37 +288,25 @@ struct ReplyCheckView: View {
                     }
                 }
                 HStack {
-                    if check.answer == .waiting { Button("日時を変更") { openEditor() }.frame(minHeight: 44) }
+                    if check.answer == .waiting { Button("日時を変更") { editing = true }.frame(minHeight: 44) }
                     Spacer()
                     Button("返事の確認をやめる") { store.updateTools(page) { $0.reply = nil } }.frame(minHeight: 44)
                 }.font(.seed(.subheadline))
             } else {
                 heading("返事が届いたか確認する")
                 if let line = hints.reply { ToolText(text: line) }
-                Button("確認する日時を選ぶ", systemImage: "bell") { openEditor() }.buttonStyle(PaperButton())
+                Button("確認する日時を選ぶ", systemImage: "bell") { editing = true }.buttonStyle(PaperButton())
             }
         }
         .sheet(isPresented: $editing) {
-            ToolEditor(title: "返事の確認", saveTitle: "通知する", valid: due > .now) {
-                store.updateTools(page, notify: true) {
-                    $0.reply = ReplyCheck(due: due)
-                    $0.preferred = .reply
-                }
-            } content: {
-                if let line = hints.reply { Text(line) }
-                Section {
-                    DatePicker("確認する日時", selection: $due, in: Date()...).datePickerStyle(.compact)
-                } footer: {
-                    Text("通知をタップすると、この写真が開きます。Obotokがメールを読むことはありません。")
-                }
-            }.presentationDetents([.medium, .large])
+            ReplyDateEditor(page: page, line: hints.reply, due: suggestedDate)
         }
     }
 
-    private func openEditor() {
-        if let check = page.tools?.reply, check.due > Date() { due = check.due }
-        else { due = hints.checkDate(on: page, now: .now) }
-        editing = true
+    private var suggestedDate: Date {
+        let now = Date()
+        if let date = page.tools?.reply?.due, date > now { return date }
+        return hints.checkDate(on: page, now: now)
     }
 
     private func answer(_ value: ReplyCheck.Answer) {
@@ -312,5 +316,28 @@ struct ReplyCheckView: View {
 
     private func heading(_ title: String) -> some View {
         Label(title, systemImage: "envelope").font(.seed(.title3, weight: .bold))
+    }
+}
+
+private struct ReplyDateEditor: View {
+    @EnvironmentObject private var store: ArchiveStore
+    let page: CapturePage
+    let line: String?
+    @State var due: Date
+
+    var body: some View {
+        ToolEditor(title: "返事の確認", saveTitle: "通知する", valid: due > .now) {
+            store.updateTools(page, notify: true) {
+                $0.reply = ReplyCheck(due: due)
+                $0.preferred = .reply
+            }
+        } content: {
+            if let line { Text(line) }
+            Section {
+                DatePicker("確認する日時", selection: $due, in: Date()...).datePickerStyle(.compact)
+            } footer: {
+                Text("通知をタップすると、この写真が開きます。Obotokがメールを読むことはありません。")
+            }
+        }.presentationDetents([.medium, .large])
     }
 }

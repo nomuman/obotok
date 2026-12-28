@@ -189,7 +189,7 @@ struct PhotoLinkEditor: View {
             } : nil)
             .id(photo.id)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Paper.desk)
+            .background(Paper.desk, ignoresSafeAreaEdges: [])
             if seating {
                 ToolText(text: suggested ? "座席番号をもとに丸を付けました。位置が違う場合は正しい席をタップしてください。" :
                             "座席表を拡大し、自分の席をタップすると丸が付きます。")
