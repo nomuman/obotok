@@ -11,21 +11,23 @@ private extension AVCaptureConnection {
 
 // All session changes, including start/stop, run in order on one queue.
 // The preview layer and hardware shutter interaction live on the main thread.
-private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
+final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
     enum State { case starting, live, denied, unavailable, interrupted }
-    let session = AVCaptureSession()
+    let session: AVCaptureSession
     private let output = AVCapturePhotoOutput()
     private let queue = DispatchQueue(label: "jp.obotok.camera", qos: .userInitiated)
     private var device: AVCaptureDevice?
     private var wantsCamera = false
     private var requestID: Int64?
     private var completion: ((Data?) -> Void)?
+    private var detachPreview: (@MainActor @Sendable () -> Void)?
     private var observers: [NSObjectProtocol] = []
     @Published private(set) var state = State.starting
     @Published private(set) var hasTorch = false
     @Published private(set) var light = false
 
-    override init() {
+    init(session: AVCaptureSession = AVCaptureSession()) {
+        self.session = session
         super.init()
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVCaptureSession.wasInterruptedNotification,
@@ -46,13 +48,9 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func setActive(_ active: Bool) {
+        guard active else { stop(); return }
         queue.async { [self] in
-            self.wantsCamera = active
-            if !active {
-                self.torch(false)
-                if self.completion == nil && self.session.isRunning { self.session.stopRunning() }
-                return
-            }
+            self.wantsCamera = true
             #if targetEnvironment(simulator)
             self.publish(.unavailable)
             return
@@ -69,6 +67,24 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
             default: self.publish(.denied)
             }
             #endif
+        }
+    }
+
+    func stop(detaching preview: (@MainActor @Sendable () -> Void)? = nil) {
+        queue.async { [self] in
+            if let preview { detachPreview = preview }
+            if wantsCamera { torch(false) }
+            wantsCamera = false
+            stopIfIdle()
+        }
+    }
+
+    private func stopIfIdle() {
+        guard !wantsCamera, completion == nil else { return }
+        if session.isRunning { session.stopRunning() }
+        if let detachPreview {
+            self.detachPreview = nil
+            DispatchQueue.main.async(execute: detachPreview)
         }
     }
 
@@ -155,7 +171,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
         completion = nil
         requestID = nil
         DispatchQueue.main.async { callback?(data) }
-        if !wantsCamera && session.isRunning { session.stopRunning() }
+        stopIfIdle()
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -186,7 +202,7 @@ private final class CameraEngine: NSObject, ObservableObject, AVCapturePhotoCapt
     }
 }
 
-private final class Viewfinder: UIView {
+final class Viewfinder: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
     var onRelease: (() -> Void)?
@@ -209,6 +225,7 @@ private final class Viewfinder: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard engine != nil, shutter.isEnabled else { return }
         preview.connection?.usePortraitFraming()
     }
 
@@ -233,7 +250,7 @@ private final class Viewfinder: UIView {
     }
 }
 
-private struct CameraPreview: UIViewRepresentable {
+struct CameraPreview: UIViewRepresentable {
     let engine: CameraEngine
     let enabled: Bool
     let take: () -> Void
@@ -248,8 +265,10 @@ private struct CameraPreview: UIViewRepresentable {
         view.setNeedsLayout()
     }
     static func dismantleUIView(_ view: Viewfinder, coordinator: ()) {
+        view.onRelease = nil
         view.shutter.isEnabled = false
-        view.preview.session = nil
+        view.engine?.stop { view.preview.session = nil }
+        view.engine = nil
     }
 }
 
@@ -345,7 +364,7 @@ struct NativeCamera<Accessory: View>: View {
         }
         .foregroundStyle(.white)
         .onChange(of: live, initial: true) { _, value in engine.setActive(value) }
-        .onDisappear { engine.setActive(false) }
+        .onDisappear { engine.stop() }
         .task(id: revision) {
             if !note.isEmpty {
                 try? await Task.sleep(for: .seconds(1.6))

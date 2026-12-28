@@ -22,7 +22,7 @@ app.build_configurations.each do |config|
 end
 target = project.new_target(:unit_test_bundle, 'PlusChecks', :ios, '18.0', nil, :swift)
 target.add_dependency(app)
-target.add_file_references(%w[PlusChecks ArchiveStoreChecks].map { |name| project.main_group.new_file("Tests/#{name}.swift") })
+target.add_file_references(%w[PlusChecks ArchiveStoreChecks CameraChecks].map { |name| project.main_group.new_file("Tests/#{name}.swift") })
 target.resources_build_phase.add_file_reference(project.main_group.new_file('Tests/Plus.storekit'))
 target.build_configurations.each do |config|
   config.build_settings.merge!('GENERATE_INFOPLIST_FILE' => 'YES', 'SWIFT_VERSION' => '5.0',

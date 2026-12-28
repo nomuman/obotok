@@ -31,6 +31,7 @@ final class ArchiveStore: ObservableObject {
     private var pending: [(id: UUID, edit: RecordEdit)] = []
     private var writer: Task<Void, Never>?
     var savedRecords: [CaptureRecord] { saved?.records ?? [] }
+    var savedWidgetDeadlines: [Date] { saved?.widgetDeadlines ?? [] }
     private var searchIndex = [UUID: RecordIndex]()
     private var thumbnails = ArchiveStore.makeThumbnailCache()
     private var reading = false
@@ -88,6 +89,10 @@ final class ArchiveStore: ObservableObject {
     }
 
     func record(_ id: UUID) -> CaptureRecord? { records.first { $0.id == id } }
+
+    var featuredRecord: CaptureRecord? {
+        CaptureRecord.featured(in: records, now: .now, calendar: ArchiveText.calendar, index: searchIndex)
+    }
 
     func reminderStatus(for record: CaptureRecord) -> ReminderStatus {
         record.reminderStatus(now: .now, confirmed: scheduled.contains(record.id), hasIssue: schedulingIssue != nil)

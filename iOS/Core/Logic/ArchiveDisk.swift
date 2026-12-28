@@ -46,6 +46,10 @@ struct ArchiveSnapshot: Sendable {
     let unreadableCount: Int
     let unavailable: Set<UUID>
     let settingsRecovered: Bool
+
+    var widgetDeadlines: [Date] {
+        records.compactMap { $0.widgetDeadline(using: index[$0.id]) }
+    }
 }
 
 struct PageReading: Sendable {

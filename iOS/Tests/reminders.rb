@@ -42,7 +42,8 @@ Dir.mktmpdir('ObotokReminder') do |dir|
   system(*build, 'build-for-testing', exception: true)
   navigation = %w[
     testCorrectFamilyCodeAndBrowse testResumeAddingPage
-    testDocumentHome testSearchAndCancelShare testEditFromSearchWithoutLeavingResults
+    testDocumentHome testFirstTapAfterClosingCameraReachesHome
+    testSearchAndCancelShare testEditFromSearchWithoutLeavingResults
     testZoomedPhotoPansBeforeSwipeBack testPullDownPhotoCancelsOrReturnsToSamePosition testPinchStaysInPhoto
     testBackFromAddingPageKeepsOriginalSearch testSwipeBackPreservesSearch
   ]

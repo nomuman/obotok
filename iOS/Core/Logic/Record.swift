@@ -150,10 +150,18 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
         automatic = false
     }
 
-    var widgetDeadline: Date? {
-        guard !isCompleted, let value = deadlineCandidate, value.explicitYear, value.confident,
+    fileprivate var documentDeadline: Date? {
+        guard let value = deadlineCandidate, value.explicitYear, value.confident,
               !ArchiveText.contains(compact, ["未定", "仮日程"]) else { return nil }
         return value.date
+    }
+
+    var widgetDeadline: Date? { widgetDeadline(using: nil) }
+
+    func widgetDeadline(using index: RecordIndex?) -> Date? {
+        guard !isCompleted, superseded != true else { return nil }
+        if let index { return index.documentDeadline }
+        return documentDeadline
     }
 
     var preparation: Preparation? {
@@ -316,11 +324,13 @@ struct CaptureRecord: Identifiable, Codable, Equatable, Sendable {
 struct RecordIndex: Sendable {
     private(set) var category: CaptureCategory
     let automaticCategory: CaptureCategory
+    fileprivate let documentDeadline: Date?
     private let text: String
     private var labels = ""
 
     init(_ record: CaptureRecord) {
         automaticCategory = record.automaticCategory
+        documentDeadline = record.documentDeadline
         category = automaticCategory
         let fields = [ArchiveText.compact(record.taskLabel ?? ""), ArchiveText.stamp(record.createdAt)]
         text = (record.pages.map(\.searchIndex) + fields).joined(separator: " ")

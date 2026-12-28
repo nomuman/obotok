@@ -254,8 +254,7 @@ struct ArchiveView<Actions: View>: View {
 
     @ViewBuilder private func library(height: CGFloat) -> some View {
         let records = store.search("", filter: category).filter(shelf.includes)
-        let selected = filtered || records.count < 2 ? nil
-            : CaptureRecord.featured(in: records, now: .now, calendar: ArchiveText.calendar)
+        let selected = filtered || records.count < 2 ? nil : store.featuredRecord
         if let selected {
             FeaturedRecord(record: selected)
         }

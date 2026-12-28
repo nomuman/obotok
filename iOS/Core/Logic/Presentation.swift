@@ -141,19 +141,19 @@ extension CaptureRecord {
         return nil
     }
 
-    func nextEvent(after now: Date, calendar: Calendar) -> Date? {
+    func nextEvent(after now: Date, calendar: Calendar, index: RecordIndex? = nil) -> Date? {
         guard !isCompleted else { return nil }
         let today = calendar.startOfDay(for: now)
-        let due = widgetDeadline.flatMap { $0 >= today ? calendar.startOfDay(for: $0) : nil }
+        let due = widgetDeadline(using: index).flatMap { $0 >= today ? calendar.startOfDay(for: $0) : nil }
         let alarm = reminder.flatMap { $0 > now ? $0 : nil }
         return [due, alarm].compactMap { $0 }.min()
     }
 
-    static func featured(in records: [Self], now: Date, calendar: Calendar) -> Self? {
+    static func featured(in records: [Self], now: Date, calendar: Calendar, index: [UUID: RecordIndex] = [:]) -> Self? {
         if let pinned = records.first(where: { $0.isPinned && !$0.isCompleted }) { return pinned }
         var first: (date: Date, record: Self)?
         for record in records where record.reminder != nil || !record.dates.isEmpty {
-            guard let date = record.nextEvent(after: now, calendar: calendar) else { continue }
+            guard let date = record.nextEvent(after: now, calendar: calendar, index: index[record.id]) else { continue }
             if let first, date >= first.date { continue }
             first = (date, record)
         }

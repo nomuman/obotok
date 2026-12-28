@@ -154,14 +154,18 @@ struct HomeView: View {
                     .allowsHitTesting(!cameraVisible)
                     .accessibilityHidden(cameraVisible)
                 }
-                if cameraVisible {
-                    camera
-                        .accessibilityElement(children: .contain)
-                        .accessibilityAddTraits(.isModal)
-                        .swipeBack(enabled: cameraOrigin != nil && !shooting && !albums.sending && cameraAvailable, action: closeCamera)
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
-                        .zIndex(1)
+                ZStack {
+                    if cameraVisible {
+                        camera
+                            .accessibilityElement(children: .contain)
+                            .accessibilityAddTraits(.isModal)
+                            .swipeBack(enabled: cameraOrigin != nil && !shooting && !albums.sending && cameraAvailable, action: closeCamera)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                    }
                 }
+                .allowsHitTesting(cameraVisible)
+                .accessibilityHidden(!cameraVisible)
+                .zIndex(1)
             } else if loadFailed {
                 ContentUnavailableView {
                     Label("記録を開けません", systemImage: "doc")
@@ -478,7 +482,7 @@ struct HomeView: View {
     }
 
     private func updateWidget() {
-        ObotokWidgetSnapshot.update(store.savedRecords.compactMap(\.widgetDeadline))
+        ObotokWidgetSnapshot.update(store.savedWidgetDeadlines)
     }
 
     private func consumeIntent() {

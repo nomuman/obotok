@@ -25,6 +25,25 @@ final class ReminderProbe: XCTestCase {
     }
 
     @MainActor
+    func testFirstTapAfterClosingCameraReachesHome() {
+        continueAfterFailure = false
+        let app = launch(entry: "archive")
+        defer { app.terminate() }
+        let capture = app.buttons["撮る"]
+        XCTAssertTrue(capture.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        for swipe in [false, true] {
+            capture.tap()
+            XCTAssertTrue(app.buttons["戻る"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+            if swipe { app.swipeLeft() } else { app.buttons["戻る"].tap() }
+            app.buttons["期限"].tap()
+            XCTAssertTrue(app.staticTexts["期限"].waitForExistence(timeout: 3))
+            XCTAssertFalse(app.textFields["searchQuery"].exists)
+            app.buttons["戻る"].tap()
+            XCTAssertTrue(capture.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        }
+    }
+
+    @MainActor
     func testSearchAndCancelShare() {
         continueAfterFailure = false
         let app = launch(entry: "search")

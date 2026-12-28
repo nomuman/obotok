@@ -58,6 +58,34 @@ final class ArchiveTests: XCTestCase {
         XCTAssertNil(earlier.reminder)
     }
 
+    func testHomeDeadlinesFollowCompletionReopeningAndNewPages() async throws {
+        let root = temporaryDirectory()
+        let disk = ArchiveDisk(root: root)
+        _ = try await disk.load()
+        let (id, added) = try await disk.insert(Data([1]), format: "jpg", addingTo: nil, sourceID: nil, at: now)
+        let front = added.records[0].pages[0]
+        let read = try await disk.finish(front, reading: reading("提出期限 2027/1/8"), now: now)
+        let deadline = try XCTUnwrap(read.records[0].widgetDeadline)
+        let (newer, both) = try await disk.insert(Data([2]), format: "jpg", addingTo: nil, sourceID: nil, at: now.addingTimeInterval(1))
+
+        func check(_ state: ArchiveSnapshot, featured: UUID, dates: [Date]) {
+            let selected = CaptureRecord.featured(in: state.records, now: now, calendar: calendar, index: state.index)
+            XCTAssertEqual(selected?.id, featured)
+            XCTAssertEqual(state.widgetDeadlines, dates)
+            XCTAssertEqual(state.widgetDeadlines, state.records.compactMap(\.widgetDeadline))
+        }
+
+        check(both, featured: id, dates: [deadline])
+        check(try await disk.change(id, .edit(.completed(true))), featured: newer, dates: [])
+        let reopened = ArchiveDisk(root: root)
+        check(try await reopened.load(), featured: newer, dates: [])
+        check(try await reopened.change(id, .edit(.completed(false))), featured: id, dates: [deadline])
+        let (_, pending) = try await reopened.insert(Data([3]), format: "jpg", addingTo: id, sourceID: nil, at: now)
+        check(pending, featured: newer, dates: [])
+        let back = try XCTUnwrap(pending.records.first { $0.id == id }?.pages.last)
+        check(try await reopened.finish(back, reading: reading("補足のお知らせ")), featured: id, dates: [deadline])
+    }
+
     func testReminderOpensTheDeadlinePageOnlyWhenTheDateIsClear() {
         var notice = sample("冬の工作")
         let text = "持参日 2027年1月8日\n牛乳パックを洗って乾かす"
@@ -695,6 +723,8 @@ final class ArchiveTests: XCTestCase {
         let original = try XCTUnwrap(reloaded.records.first { $0.id == id })
         XCTAssertEqual(original.reminder, manual)
         XCTAssertNil(original.widgetDeadline)
+        XCTAssertTrue(reloaded.widgetDeadlines.isEmpty)
+        XCTAssertEqual(CaptureRecord.featured(in: reloaded.records, now: now, calendar: calendar, index: reloaded.index)?.id, id)
         XCTAssertNil(original.deadlineCandidate)
         XCTAssertNil(original.suggestion(now: now, calendar: calendar))
     }
